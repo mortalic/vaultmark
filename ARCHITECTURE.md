@@ -151,6 +151,49 @@ The sidepanel/popup provides:
 - Data compression strategies
 - Automatic cleanup of old data
 
+## Deployment
+
+### Container Design
+The sync server runs as a single container with minimal base image (alpine or distroless) and single process.
+Configuration is entirely via environment variables:
+
+- `PORT` (default: 3000) - Port the server listens on
+- `DATABASE_PATH` (default: `/data/database.sqlite`) - Path to SQLite database file
+- `AUTH_TOKEN` (required) - Authentication token for API access
+- `MAX_UPLOAD_SIZE` (default: 1048576) - Maximum upload size in bytes
+- `LOG_LEVEL` (default: "info") - Logging level (debug, info, warn, error)
+- `ALLOWED_ORIGINS` (default: "*") - CORS allowed origins
+
+All persistent state is stored in a single writable volume containing:
+- SQLite database file
+- Any blob attachments (if implemented)
+
+### Unraid Specifics
+The server is designed for self-hosting on Unraid:
+
+- App data is stored under `/mnt/user/appdata/fergusonllmbot/` and mounted at the container's data path
+- Port mapping: container listens on port 3000; Unraid maps a user-chosen host port (recommended default: 3001)
+- For HTTPS, users can configure reverse-proxy through Nginx Proxy Manager or Swag
+- Since private links use end-to-end encryption, TLS only protects transport and metadata, not content
+
+### Volume Mapping
+- Host path: `/mnt/user/appdata/fergusonllmbot/`
+- Container path: `/data`
+
+### Healthcheck Endpoint
+The server provides a health endpoint at `GET /healthz` that returns HTTP 200 for successful status checks.
+
+### Deliverables [PLANNED]
+- Multi-stage Dockerfile for building the container image
+- docker-compose.yml for non-Unraid users
+- Unraid Container Template XML for Community Applications store
+
+### Operational Concerns
+- Backup story: Users must back up the entire appdata folder to preserve bookmarks and encryption keys
+- Losing the database file results in loss of public bookmarks and ciphertext (key recovery is out of scope)
+- Log output goes only to stdout/stderr; no log files are created inside container
+- Resource expectations: Minimal RAM/CPU requirements, suitable for low-power systems
+
 ## Directory Layout and Module Boundaries
 
 [PLANNED]
