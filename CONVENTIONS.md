@@ -41,7 +41,7 @@ Reply:
 I can't run git commands in this session. Run these yourself, or type each one
 at the Aider prompt as /git switch main, /git pull, /git branch -d <old-branch>:
 
-```bash
+    ```bash
 git switch main
 git pull
 git branch -d <old-branch>
