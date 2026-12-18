@@ -96,6 +96,51 @@ The system is designed with security and privacy as top priorities. All private 
    npm run format
    ```
 
+## Docker Deployment
+
+### Running with Docker
+
+You can run the vaultmark server using Docker:
+
+1. Build the Docker image:
+   ```bash
+   docker build -t vaultmark-server .
+   ```
+
+2. Run the container:
+   ```bash
+   docker run -d \
+     --name=vaultmark \
+     -p 3000:3000 \
+     -v /path/to/data:/app/server/data \
+     -e PORT=3000 \
+     -e SECRET_KEY=<your-secret-key> \
+     -e DATABASE_URL=<your-database-url> \
+     vaultmark-server
+   ```
+
+### Unraid Deployment
+
+For Unraid users, follow these steps to deploy on an Unraid server:
+
+1. Open the Unraid GUI and navigate to the "Docker" section
+2. Click "Add Container"
+3. In the "Name" field, enter `vaultmark`
+4. In the "Repository" field, enter `vaultmark-server` (or use a custom image if built locally)
+5. Set the "Network Type" to "Bridge"
+6. Configure port mapping:
+   - Host Port: `3000`
+   - Container Port: `3000`
+7. Add volume mappings:
+   - Host Path: `/path/to/your/vaultmark/data` (where you want to store data)
+   - Container Path: `/app/server/data`
+8. Set environment variables in the "Environment" tab:
+   - `PORT=3000`
+   - `SECRET_KEY=<your-secret-key>`
+   - `DATABASE_URL=<your-database-url>`
+9. Click "Apply" to create and start the container
+
 ## License
 
 This project is licensed under the GNU Affero General Public License v3.0 - see the LICENSE file for details.
+```
