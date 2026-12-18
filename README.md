@@ -23,6 +23,79 @@ This project implements a secure bookmark synchronization system with the follow
 
 The system is designed with security and privacy as top priorities. All private data is encrypted client-side before being sent to the server, which only ever sees ciphertext blobs.
 
+## Installation
+
+### Prerequisites
+
+- Node.js (version 18 or higher)
+- npm (comes with Node.js)
+- Firefox browser (for WebExtension)
+
+### Server Setup
+
+1. Clone the repository:
+   ```bash
+   git clone <repository-url>
+   cd vaultmark
+   ```
+
+2. Install server dependencies:
+   ```bash
+   cd server
+   npm install
+   ```
+
+3. Build the server:
+   ```bash
+   npm run build
+   ```
+
+4. Configure the server by creating a `.env` file in the `server` directory with the following variables:
+   ```
+   PORT=3000
+   SECRET_KEY=<your-secret-key>
+   DATABASE_URL=<your-database-url>
+   ```
+
+5. Start the server:
+   ```bash
+   npm start
+   ```
+
+### Firefox WebExtension Setup
+
+1. Open Firefox and navigate to `about:debugging`
+2. Click "This Firefox"
+3. Click "Load Temporary Add-on"
+4. Select the `manifest.json` file from the extension directory
+
+### Development Setup
+
+1. Install all dependencies:
+   ```bash
+   npm install
+   ```
+
+2. Build the project:
+   ```bash
+   npm run build
+   ```
+
+3. Run tests:
+   ```bash
+   npm test
+   ```
+
+4. Lint the code:
+   ```bash
+   npm run lint
+   ```
+
+5. Format the code:
+   ```bash
+   npm run format
+   ```
+
 ## License
 
 This project is licensed under the GNU Affero General Public License v3.0 - see the LICENSE file for details.
