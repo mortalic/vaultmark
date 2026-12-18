@@ -5,6 +5,9 @@ the user's machine. You DO have full access to the repository's files through
 Aider. Never say you lack repository access, never say "in a chat interface",
 and never describe edits "as if" they were being made. They are made.
 
+No line in this file may begin with three backticks: Aider then switches to a
+different fence that this model ignores, and every edit is silently dropped.
+
 ## What you can do
 
 - Create or change a file: write its path alone on a line, then a fenced code
