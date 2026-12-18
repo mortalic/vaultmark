@@ -1,4 +1,4 @@
-# FergusonLlmBot
+# vaultmark
 
 A self-hosted, privacy-first bookmark sync system with end-to-end encryption.
 
