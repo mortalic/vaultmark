@@ -33,7 +33,7 @@ app.get('/api/sync', authenticate, syncController.syncGet.bind(syncController));
 // Start server
 const server = createServer(app);
 server.listen(PORT, () => {
-  log(`FergusonLlmBot server running on port ${PORT}`);
+  log(`vaultmark server running on port ${PORT}`);
 });
 
 export { app, db };
