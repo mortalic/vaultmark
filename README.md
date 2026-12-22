@@ -23,10 +23,15 @@ This project implements a secure bookmark synchronization system with the follow
 
 The system is designed with security and privacy as top priorities. All private data is encrypted client-side before being sent to the server, which only ever sees ciphertext blobs.
 
+## Server Implementation
+
+This project uses Rust for the server component to provide better performance, security, and memory safety compared to Node.js.
+
 ## Installation
 
 ### Prerequisites
 
+- Rust (version 1.70 or higher)
 - Node.js (version 18 or higher)
 - npm (comes with Node.js)
 - Firefox browser (for WebExtension)
@@ -42,24 +47,19 @@ The system is designed with security and privacy as top priorities. All private 
 2. Install server dependencies:
    ```bash
    cd server
-   npm install
+   cargo build
    ```
 
-3. Build the server:
-   ```bash
-   npm run build
-   ```
-
-4. Configure the server by creating a `.env` file in the `server` directory with the following variables:
+3. Configure the server by creating a `.env` file in the `server` directory with the following variables:
    ```
    PORT=3000
    SECRET_KEY=<your-secret-key>
-   DATABASE_URL=<your-database-url>
+   DATABASE_PATH=/data/database.sqlite
    ```
 
-5. Start the server:
+4. Start the server:
    ```bash
-   npm start
+   cargo run
    ```
 
 ### Firefox WebExtension Setup
@@ -115,7 +115,7 @@ You can run the vaultmark server using Docker:
      -v /path/to/data:/app/server/data \
      -e PORT=3000 \
      -e SECRET_KEY=<your-secret-key> \
-     -e DATABASE_URL=<your-database-url> \
+     -e DATABASE_PATH=/data/database.sqlite \
      vaultmark-server
    ```
 
@@ -137,10 +137,9 @@ For Unraid users, follow these steps to deploy on an Unraid server:
 8. Set environment variables in the "Environment" tab:
    - `PORT=3000`
    - `SECRET_KEY=<your-secret-key>`
-   - `DATABASE_URL=<your-database-url>`
+   - `DATABASE_PATH=/data/database.sqlite`
 9. Click "Apply" to create and start the container
 
 ## License
 
 This project is licensed under the GNU Affero General Public License v3.0 - see the LICENSE file for details.
-```
