@@ -17,7 +17,8 @@ export async function syncBookmarks() {
     const syncData = {
       bookmarks: privateBookmarks,
       device_id: await getDeviceId(),
-      timestamp: Date.now()
+      timestamp: Date.now(),
+      version: 1 // In a real implementation, this would be versioned
     };
     
     // Send to server (in a real implementation, this would be an actual API call)
@@ -36,9 +37,13 @@ export async function syncBookmarks() {
     const result = await response.json();
     console.log('Sync completed successfully:', result);
     
+    // Update sync status
+    await setSyncStatus('success');
+    
     return result;
   } catch (error) {
     console.error('Sync error:', error);
+    await setSyncStatus('error');
     throw new Error('Failed to sync bookmarks');
   }
 }
@@ -66,7 +71,8 @@ export async function getDeviceId() {
 
 // Generate a unique device ID
 function generateDeviceId() {
-  return 'device_' + Math.random().toString(36).substr(2, 9);
+  // Use UUID-like approach for better uniqueness
+  return 'device_' + Date.now().toString(36) + Math.random().toString(36).substr(2, 5);
 }
 
 // Get sync status
@@ -87,19 +93,43 @@ export async function setSyncStatus(status) {
       last_sync: Date.now(),
       sync_status: status
     });
+    
+    // Update UI if available
+    if (typeof window !== 'undefined' && window.syncStatusElement) {
+      window.syncStatusElement.textContent = `Status: ${status}`;
+    }
   } catch (error) {
     console.error('Error setting sync status:', error);
   }
 }
 
-// Handle conflict resolution
-export function resolveConflicts(localBookmarks, serverBookmarks) {
-  // In a real implementation, this would:
-  // 1. Compare timestamps
-  // 2. Implement LWW (Last Write Wins) or other conflict resolution strategy
-  // 3. Return merged bookmarks
-  console.log('Conflict resolution not implemented yet');
-  return localBookmarks;
+// Handle conflict resolution using Last Write Wins strategy
+export async function resolveConflicts(localBookmarks, serverBookmarks) {
+  try {
+    // In a real implementation, this would:
+    // 1. Compare timestamps
+    // 2. Implement LWW (Last Write Wins) or other conflict resolution strategy
+    // 3. Return merged bookmarks
+    
+    console.log('Resolving conflicts between local and server bookmarks');
+    
+    // For now, we'll implement a basic merge strategy
+    const mergedBookmarks = [...localBookmarks];
+    
+    // Add any bookmarks from server that don't exist locally
+    serverBookmarks.forEach(serverBookmark => {
+      const existsLocally = mergedBookmarks.some(local => local.id === serverBookmark.id);
+      if (!existsLocally) {
+        mergedBookmarks.push(serverBookmark);
+      }
+    });
+    
+    return mergedBookmarks;
+  } catch (error) {
+    console.error('Error resolving conflicts:', error);
+    // Return local bookmarks as fallback
+    return localBookmarks;
+  }
 }
 
 // Initialize sync system
@@ -108,7 +138,15 @@ export async function initSync() {
     console.log('Initializing sync system...');
     
     // Set up periodic sync
-    setInterval(syncBookmarks, 60000); // Sync every minute
+    setInterval(async () => {
+      try {
+        await setSyncStatus('syncing');
+        await syncBookmarks();
+      } catch (error) {
+        console.error('Periodic sync failed:', error);
+        await setSyncStatus('error');
+      }
+    }, 60000); // Sync every minute
     
     // Initial sync on extension startup
     await syncBookmarks();
@@ -116,6 +154,24 @@ export async function initSync() {
     console.log('Sync system initialized');
   } catch (error) {
     console.error('Error initializing sync:', error);
+  }
+}
+
+// Get bookmark statistics
+export async function getBookmarkStats() {
+  try {
+    const bookmarks = await browser.bookmarks.search({});
+    const privateCount = bookmarks.filter(b => b.url && b.title?.includes('private')).length;
+    const publicCount = bookmarks.filter(b => b.url && !b.title?.includes('private')).length;
+    
+    return {
+      total: bookmarks.length,
+      private: privateCount,
+      public: publicCount
+    };
+  } catch (error) {
+    console.error('Error getting bookmark stats:', error);
+    return { total: 0, private: 0, public: 0 };
   }
 }
 

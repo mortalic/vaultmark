@@ -7,10 +7,11 @@
     <style>
         body {
             width: 300px;
-            height: 400px;
+            height: 500px;
             margin: 0;
             padding: 10px;
             font-family: Arial, sans-serif;
+            background-color: #f8f9fa;
         }
         
         .header {
@@ -35,14 +36,35 @@
             padding: 5px 10px;
             border-radius: 3px;
             cursor: pointer;
+            font-size: 12px;
         }
         
         .sync-btn:hover {
             background-color: #357ABD;
         }
         
+        .controls {
+            display: flex;
+            gap: 5px;
+            margin-bottom: 15px;
+        }
+        
+        .control-btn {
+            flex: 1;
+            padding: 6px;
+            background-color: #e9ecef;
+            border: none;
+            border-radius: 3px;
+            cursor: pointer;
+            font-size: 12px;
+        }
+        
+        .control-btn:hover {
+            background-color: #dee2e6;
+        }
+        
         .bookmarks-list {
-            max-height: 300px;
+            max-height: 350px;
             overflow-y: auto;
         }
         
@@ -59,14 +81,23 @@
         .bookmark-title {
             font-weight: bold;
             font-size: 14px;
+            margin-bottom: 3px;
         }
         
         .bookmark-url {
-            font-size: 12px;
+            font-size: 11px;
             color: #666;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
+        }
+        
+        .bookmark-meta {
+            display: flex;
+            justify-content: space-between;
+            font-size: 10px;
+            color: #888;
+            margin-top: 3px;
         }
         
         .status {
@@ -74,6 +105,16 @@
             padding: 5px;
             text-align: center;
             font-size: 12px;
+            color: #666;
+        }
+        
+        .private-badge {
+            background-color: #dc3545;
+            color: white;
+            font-size: 8px;
+            padding: 2px 4px;
+            border-radius: 3px;
+            margin-left: 5px;
         }
     </style>
 </head>
@@ -81,6 +122,11 @@
     <div class="header">
         <div class="logo">vaultmark</div>
         <button id="syncBtn" class="sync-btn">Sync</button>
+    </div>
+    
+    <div class="controls">
+        <button id="refreshBtn" class="control-btn">Refresh</button>
+        <button id="settingsBtn" class="control-btn">Settings</button>
     </div>
     
     <div class="bookmarks-list" id="bookmarksList">
