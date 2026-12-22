@@ -96,6 +96,60 @@ This project uses Rust for the server component to provide better performance, s
    npm run format
    ```
 
+## Building for Production
+
+### Server Build
+```bash
+cd server
+cargo build --release
+```
+
+### Extension Build
+The Firefox extension builds directly from source files and requires no compilation steps.
+
+### Docker Deployment
+```bash
+# Build Docker image
+docker build -t vaultmark-server .
+
+# Run container
+docker run -d \
+  --name=vaultmark \
+  -p 3000:3000 \
+  -v /path/to/data:/app/server/data \
+  -e PORT=3000 \
+  -e SECRET_KEY=<your-secret-key> \
+  -e DATABASE_PATH=/data/database.sqlite \
+  vaultmark-server
+```
+
+## Testing
+
+### Server Tests
+```bash
+cd server
+cargo test
+```
+
+### Extension Tests
+```bash
+# Run extension tests (if implemented)
+npm test
+```
+
+## Security Model
+
+vaultmark implements a privacy-first security model with:
+
+1. **End-to-End Encryption**: Private bookmarks are encrypted client-side before transmission
+2. **Non-Extractable Keys**: Browser crypto keys cannot be extracted by applications
+3. **Client-Side Processing**: All encryption/decryption happens in the browser
+4. **Secure Communication**: Data is transmitted over secure connections
+
+## License
+
+This project is licensed under the GNU Affero General Public License v3.0 - see the LICENSE file for details.
+
 ## Docker Deployment
 
 ### Running with Docker
