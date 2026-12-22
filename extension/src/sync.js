@@ -1,0 +1,178 @@
+// Sync utilities for vaultmark Firefox extension
+
+// Sync bookmarks with server
+export async function syncBookmarks() {
+  try {
+    console.log('Starting bookmark sync...');
+    
+    // Get all bookmarks from browser storage
+    const bookmarks = await browser.bookmarks.search({});
+    
+    // Filter for private bookmarks (this would be implemented based on user settings)
+    const privateBookmarks = bookmarks.filter(bookmark => 
+      bookmark.url && !bookmark.title?.includes('Public')
+    );
+    
+    // Prepare sync data
+    const syncData = {
+      bookmarks: privateBookmarks,
+      device_id: await getDeviceId(),
+      timestamp: Date.now(),
+      version: 1 // In a real implementation, this would be versioned
+    };
+    
+    // Send to server (in a real implementation, this would be an actual API call)
+    const response = await fetch('http://localhost:3000/api/sync', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(syncData)
+    });
+    
+    if (!response.ok) {
+      throw new Error(`Sync failed with status ${response.status}`);
+    }
+    
+    const result = await response.json();
+    console.log('Sync completed successfully:', result);
+    
+    // Update sync status
+    await setSyncStatus('success');
+    
+    return result;
+  } catch (error) {
+    console.error('Sync error:', error);
+    await setSyncStatus('error');
+    throw new Error('Failed to sync bookmarks');
+  }
+}
+
+// Get or create device ID
+export async function getDeviceId() {
+  try {
+    const result = await browser.storage.local.get(['device_id']);
+    
+    if (result.device_id) {
+      return result.device_id;
+    }
+    
+    // Generate new device ID
+    const deviceId = generateDeviceId();
+    await browser.storage.local.set({ device_id: deviceId });
+    
+    return deviceId;
+  } catch (error) {
+    console.error('Error getting device ID:', error);
+    // Fallback to a generated ID if storage fails
+    return generateDeviceId();
+  }
+}
+
+// Generate a unique device ID
+function generateDeviceId() {
+  // Use UUID-like approach for better uniqueness
+  return 'device_' + Date.now().toString(36) + Math.random().toString(36).substr(2, 5);
+}
+
+// Get sync status
+export async function getSyncStatus() {
+  try {
+    const result = await browser.storage.local.get(['last_sync', 'sync_status']);
+    return result;
+  } catch (error) {
+    console.error('Error getting sync status:', error);
+    return { last_sync: null, sync_status: 'unknown' };
+  }
+}
+
+// Set sync status
+export async function setSyncStatus(status) {
+  try {
+    await browser.storage.local.set({
+      last_sync: Date.now(),
+      sync_status: status
+    });
+    
+    // Update UI if available
+    if (typeof window !== 'undefined' && window.syncStatusElement) {
+      window.syncStatusElement.textContent = `Status: ${status}`;
+    }
+  } catch (error) {
+    console.error('Error setting sync status:', error);
+  }
+}
+
+// Handle conflict resolution using Last Write Wins strategy
+export async function resolveConflicts(localBookmarks, serverBookmarks) {
+  try {
+    // In a real implementation, this would:
+    // 1. Compare timestamps
+    // 2. Implement LWW (Last Write Wins) or other conflict resolution strategy
+    // 3. Return merged bookmarks
+    
+    console.log('Resolving conflicts between local and server bookmarks');
+    
+    // For now, we'll implement a basic merge strategy
+    const mergedBookmarks = [...localBookmarks];
+    
+    // Add any bookmarks from server that don't exist locally
+    serverBookmarks.forEach(serverBookmark => {
+      const existsLocally = mergedBookmarks.some(local => local.id === serverBookmark.id);
+      if (!existsLocally) {
+        mergedBookmarks.push(serverBookmark);
+      }
+    });
+    
+    return mergedBookmarks;
+  } catch (error) {
+    console.error('Error resolving conflicts:', error);
+    // Return local bookmarks as fallback
+    return localBookmarks;
+  }
+}
+
+// Initialize sync system
+export async function initSync() {
+  try {
+    console.log('Initializing sync system...');
+    
+    // Set up periodic sync
+    setInterval(async () => {
+      try {
+        await setSyncStatus('syncing');
+        await syncBookmarks();
+      } catch (error) {
+        console.error('Periodic sync failed:', error);
+        await setSyncStatus('error');
+      }
+    }, 60000); // Sync every minute
+    
+    // Initial sync on extension startup
+    await syncBookmarks();
+    
+    console.log('Sync system initialized');
+  } catch (error) {
+    console.error('Error initializing sync:', error);
+  }
+}
+
+// Get bookmark statistics
+export async function getBookmarkStats() {
+  try {
+    const bookmarks = await browser.bookmarks.search({});
+    const privateCount = bookmarks.filter(b => b.url && b.title?.includes('private')).length;
+    const publicCount = bookmarks.filter(b => b.url && !b.title?.includes('private')).length;
+    
+    return {
+      total: bookmarks.length,
+      private: privateCount,
+      public: publicCount
+    };
+  } catch (error) {
+    console.error('Error getting bookmark stats:', error);
+    return { total: 0, private: 0, public: 0 };
+  }
+}
+
+console.log('vaultmark sync utilities loaded');

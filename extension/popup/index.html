@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>vaultmark Popup</title>
+    <style>
+        body {
+            width: 300px;
+            height: 500px;
+            margin: 0;
+            padding: 10px;
+            font-family: Arial, sans-serif;
+            background-color: #f8f9fa;
+        }
+        
+        .header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 15px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid #eee;
+        }
+        
+        .logo {
+            font-size: 18px;
+            font-weight: bold;
+            color: #4a90e2;
+        }
+        
+        .sync-btn {
+            background-color: #4a90e2;
+            color: white;
+            border: none;
+            padding: 5px 10px;
+            border-radius: 3px;
+            cursor: pointer;
+            font-size: 12px;
+        }
+        
+        .sync-btn:hover {
+            background-color: #357ABD;
+        }
+        
+        .controls {
+            display: flex;
+            gap: 5px;
+            margin-bottom: 15px;
+        }
+        
+        .control-btn {
+            flex: 1;
+            padding: 6px;
+            background-color: #e9ecef;
+            border: none;
+            border-radius: 3px;
+            cursor: pointer;
+            font-size: 12px;
+        }
+        
+        .control-btn:hover {
+            background-color: #dee2e6;
+        }
+        
+        .bookmarks-list {
+            max-height: 350px;
+            overflow-y: auto;
+        }
+        
+        .bookmark-item {
+            padding: 8px;
+            border-bottom: 1px solid #eee;
+            cursor: pointer;
+        }
+        
+        .bookmark-item:hover {
+            background-color: #f5f5f5;
+        }
+        
+        .bookmark-title {
+            font-weight: bold;
+            font-size: 14px;
+            margin-bottom: 3px;
+        }
+        
+        .bookmark-url {
+            font-size: 11px;
+            color: #666;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        
+        .bookmark-meta {
+            display: flex;
+            justify-content: space-between;
+            font-size: 10px;
+            color: #888;
+            margin-top: 3px;
+        }
+        
+        .status {
+            margin-top: 10px;
+            padding: 5px;
+            text-align: center;
+            font-size: 12px;
+            color: #666;
+        }
+        
+        .private-badge {
+            background-color: #dc3545;
+            color: white;
+            font-size: 8px;
+            padding: 2px 4px;
+            border-radius: 3px;
+            margin-left: 5px;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div class="logo">vaultmark</div>
+        <button id="syncBtn" class="sync-btn">Sync</button>
+    </div>
+    
+    <div class="controls">
+        <button id="refreshBtn" class="control-btn">Refresh</button>
+        <button id="settingsBtn" class="control-btn">Settings</button>
+    </div>
+    
+    <div class="bookmarks-list" id="bookmarksList">
+        <!-- Bookmarks will be loaded here -->
+        <div class="bookmark-item">
+            <div class="bookmark-title">Loading bookmarks...</div>
+        </div>
+    </div>
+    
+    <div class="status" id="status">
+        Ready
+    </div>
+
+    <script src="../src/popup.js"></script>
+</body>
+</html>

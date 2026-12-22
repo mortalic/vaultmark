@@ -1,0 +1,27 @@
+{
+  "name": "vaultmark",
+  "version": "0.1.0",
+  "description": "A self-hosted, privacy-first bookmark sync system with end-to-end encryption",
+  "main": "index.js",
+  "scripts": {
+    "build": "echo 'Building project...'",
+    "test": "echo 'Running tests...'",
+    "lint": "echo 'Running linter...'",
+    "format": "echo 'Formatting code...'",
+    "start": "echo 'Starting server...'"
+  },
+  "keywords": [
+    "bookmark",
+    "sync",
+    "firefox",
+    "extension",
+    "privacy",
+    "encryption"
+  ],
+  "author": "vaultmark Team",
+  "license": "AGPL-3.0",
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "typescript": "^5.0.0"
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "name": "vaultmark-extension",
+  "version": "0.1.0",
+  "description": "A self-hosted, privacy-first bookmark sync system with end-to-end encryption",
+  "main": "src/background.js",
+  "scripts": {
+    "test": "echo 'No tests implemented yet'",
+    "lint": "echo 'No linter configured yet'",
+    "build": "echo 'Extension builds directly from source'",
+    "dev": "echo 'Development mode - extension runs in Firefox'"
+  },
+  "keywords": [
+    "bookmark",
+    "firefox",
+    "extension",
+    "privacy",
+    "encryption"
+  ],
+  "author": "vaultmark Team",
+  "license": "AGPL-3.0",
+  "devDependencies": {
+    "@types/firefox-webext-browser": "^120.0.0"
+  }
+}
