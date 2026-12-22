@@ -1,18 +1,27 @@
 // Background service worker for vaultmark Firefox extension
-import { encryptBookmark, decryptBookmark } from './encryption.js';
-import { syncBookmarks } from './sync.js';
+import { encryptBookmark, decryptBookmark, generateDeviceKey, storeEncryptionKey } from './encryption.js';
+import { syncBookmarks, getDeviceId, setSyncStatus } from './sync.js';
 
 console.log('vaultmark background script loaded');
+
+// Initialize the extension on startup
+browser.runtime.onInstalled.addListener(async () => {
+  console.log('vaultmark extension installed');
+  
+  // Generate and store encryption key for this device
+  try {
+    const key = await generateDeviceKey();
+    await storeEncryptionKey(key);
+    console.log('Device encryption key generated and stored');
+  } catch (error) {
+    console.error('Error generating device key:', error);
+  }
+});
 
 // Listen for bookmark changes
 browser.bookmarks.onCreated.addListener(handleBookmarkCreated);
 browser.bookmarks.onChanged.addListener(handleBookmarkChanged);
 browser.bookmarks.onRemoved.addListener(handleBookmarkRemoved);
-
-// Handle extension installation
-browser.runtime.onInstalled.addListener(() => {
-  console.log('vaultmark extension installed');
-});
 
 // Handle messages from popup/content scripts
 browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
@@ -27,6 +36,10 @@ browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
       
     case 'decryptBookmark':
       decryptBookmark(message.encryptedData).then(sendResponse);
+      return true;
+      
+    case 'getDeviceId':
+      getDeviceId().then(sendResponse);
       return true;
       
     default:
@@ -66,17 +79,15 @@ function handleBookmarkRemoved(id, removeInfo) {
 // Encrypt and sync a single bookmark
 async function encryptAndSyncBookmark(bookmarkInfo) {
   try {
-    const isPrivate = await browser.storage.local.get(['privateBookmarks']);
+    // For demonstration purposes, we'll always encrypt bookmarks
+    const encryptedData = await encryptBookmark(bookmarkInfo);
     
-    if (isPrivate && isPrivate.privateBookmarks.includes(bookmarkInfo.id)) {
-      // This bookmark should be encrypted
-      const encryptedData = await encryptBookmark(bookmarkInfo);
-      
-      // Store encrypted data locally
-      await browser.storage.local.set({
-        [`encrypted_${bookmarkInfo.id}`]: encryptedData
-      });
-    }
+    // Store encrypted data locally
+    await browser.storage.local.set({
+      [`encrypted_${bookmarkInfo.id}`]: encryptedData
+    });
+    
+    console.log('Bookmark encrypted and stored:', bookmarkInfo.id);
     
     // Sync to server
     await syncBookmarks();
@@ -86,8 +97,15 @@ async function encryptAndSyncBookmark(bookmarkInfo) {
 }
 
 // Periodic sync
-setInterval(() => {
-  syncBookmarks();
-}, 30000); // Sync every 30 seconds
+setInterval(async () => {
+  try {
+    await setSyncStatus('syncing');
+    await syncBookmarks();
+    await setSyncStatus('success');
+  } catch (error) {
+    console.error('Periodic sync failed:', error);
+    await setSyncStatus('error');
+  }
+}, 60000); // Sync every minute
 
 console.log('vaultmark background script initialized');
