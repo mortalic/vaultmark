@@ -119,7 +119,8 @@ docker run -d \
   -v /path/to/data:/app/server/data \
   -e PORT=3000 \
   -e SECRET_KEY=<your-secret-key> \
-  -e DATABASE_PATH=/data/database.sqlite \
+  -e DATABASE_PATH=/app/server/data/database.sqlite \
+  --restart unless-stopped \
   vaultmark-server
 ```
 
@@ -146,53 +147,32 @@ vaultmark implements a privacy-first security model with:
 3. **Client-Side Processing**: All encryption/decryption happens in the browser
 4. **Secure Communication**: Data is transmitted over secure connections
 
-## License
+## Authentication
 
-This project is licensed under the GNU Affero General Public License v3.0 - see the LICENSE file for details.
+The vaultmark server requires authentication for all bookmark operations. Clients must include a valid Authorization header with each request to `/api/sync`. The server accepts any token that starts with "Bearer " (a placeholder implementation).
 
-## Docker Deployment
+## Encryption Key Management
 
-### Running with Docker
+Each device generates its own encryption key using PBKDF2 with 100,000 iterations and SHA-256 hashing. The same password and salt must be used across all devices to ensure bookmarks can be decrypted on any device.
 
-You can run the vaultmark server using Docker:
+**Important**: If you lose your password or change it, private bookmarks will be unrecoverable.
 
-1. Build the Docker image:
-   ```bash
-   docker build -t vaultmark-server .
-   ```
+## Reverse Proxy / HTTPS
 
-2. Run the container:
-   ```bash
-   docker run -d \
-     --name=vaultmark \
-     -p 3000:3000 \
-     -v /path/to/data:/app/server/data \
-     -e PORT=3000 \
-     -e SECRET_KEY=<your-secret-key> \
-     -e DATABASE_PATH=/data/database.sqlite \
-     vaultmark-server
-   ```
+For production deployments, the vaultmark server should not be exposed directly to the internet. Configure a reverse proxy such as:
 
-### Unraid Deployment
+### Caddy Example
+```caddy
+{
+    http_port 80
+    https_port 443
+}
 
-For Unraid users, follow these steps to deploy on an Unraid server:
-
-1. Open the Unraid GUI and navigate to the "Docker" section
-2. Click "Add Container"
-3. In the "Name" field, enter `vaultmark`
-4. In the "Repository" field, enter `vaultmark-server` (or use a custom image if built locally)
-5. Set the "Network Type" to "Bridge"
-6. Configure port mapping:
-   - Host Port: `3000`
-   - Container Port: `3000`
-7. Add volume mappings:
-   - Host Path: `/path/to/your/vaultmark/data` (where you want to store data)
-   - Container Path: `/app/server/data`
-8. Set environment variables in the "Environment" tab:
-   - `PORT=3000`
-   - `SECRET_KEY=<your-secret-key>`
-   - `DATABASE_PATH=/data/database.sqlite`
-9. Click "Apply" to create and start the container
+yourdomain.com {
+    reverse_proxy localhost:3000
+    tls your@email.com
+}
+```
 
 ## License
 

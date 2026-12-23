@@ -32,7 +32,7 @@ mkdir -p /mnt/user/appdata/vaultmark
 Add the following volume mappings:
 ```
 Host Path: /mnt/user/appdata/vaultmark/data
-Container Path: /data
+Container Path: /app/server/data
 ```
 
 This ensures data persistence for your database and configuration.
@@ -43,12 +43,11 @@ Set the following environment variables in the "Environment" tab:
 ```
 PORT=3000
 SECRET_KEY=<your-secure-secret-key>
-DATABASE_PATH=/data/database.sqlite
-LOG_LEVEL=info
-ALLOWED_ORIGINS=*
+DATABASE_PATH=/app/server/data/database.sqlite
+AUTH_TOKEN=<your-auth-token>
 ```
 
-**Important**: Generate a secure random secret key for `SECRET_KEY` - this is critical for security.
+**Important**: Generate secure keys using `openssl rand -hex 32` for both SECRET_KEY and AUTH_TOKEN.
 
 ### 7. Advanced Settings (Optional)
 For additional security and performance:
@@ -62,7 +61,7 @@ Click **Apply** to create and start the container.
 ## Configuration Notes
 
 ### Data Directory
-The `/data` directory inside the container maps to `/mnt/user/appdata/vaultmark/data` on your host system. This is where:
+The `/app/server/data` directory inside the container maps to `/mnt/user/appdata/vaultmark/data` on your host system. This is where:
 - SQLite database files are stored
 - All persistent data is kept
 
@@ -100,10 +99,12 @@ docker run -d \
   --name=vaultmark \
   --network=bridge \
   -p 3000:3000 \
-  -v /mnt/user/appdata/vaultmark/data:/data \
+  -v /mnt/user/appdata/vaultmark/data:/app/server/data \
   -e PORT=3000 \
   -e SECRET_KEY=<your-secure-secret-key> \
-  -e DATABASE_PATH=/data/database.sqlite \
+  -e DATABASE_PATH=/app/server/data/database.sqlite \
+  -e AUTH_TOKEN=<your-auth-token> \
+  --restart unless-stopped \
   vaultmark-server
 ```
 
