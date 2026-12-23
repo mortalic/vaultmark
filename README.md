@@ -124,6 +124,52 @@ docker run -d \
   vaultmark-server
 ```
 
+## Unraid Deployment
+
+### 1. Get the image onto the server
+Explain that vaultmark-server is not on Docker Hub, so Unraid cannot pull it. Give two options:
+- Build on the server: copy the repo to the Unraid box, then `cd /path/to/vaultmark && docker build -t vaultmark-server .`
+- Build elsewhere and transfer: `docker save vaultmark-server | gzip > vaultmark.tar.gz`, copy it over, then `docker load < vaultmark.tar.gz`
+Note that Unraid may show a "pull failed" message on Apply when using a local image; the container still starts from the local image, but Unraid's update checker will not work. Mention a private registry (e.g. ghcr.io) as the option if update checks are wanted.
+
+### 2. Prepare the data folder
+- Recommend a direct single-disk path (example: /mnt/disk5/appdata/vaultmark) rather than /mnt/user/..., because SQLite files should not be split across disks or moved by the mover.
+- Give the mkdir command and a chown command using the container's actual UID:GID from the Dockerfile.
+
+### 3. Generate a secret
+`openssl rand -hex 32`, and state what SECRET_KEY is used for and that changing it invalidates existing sessions.
+
+### 4. Check the port is free
+`docker ps --format '{{.Names}} {{.Ports}}' | grep ':3000->'` and explain to pick another host port if taken.
+
+### 5. Create the container
+Steps: Docker tab -> Add Container. Then a table of every field:
+| Field | Value |
+Name: vaultmark
+Repository: vaultmark-server
+Network Type: Bridge
+Port: Host 3000 -> Container 3000 (added via "Add another Path, Port, Variable, Label or Device" -> Port)
+Path: Host /mnt/disk5/appdata/vaultmark -> Container /app/server/data (added as Path)
+Variable PORT = 3000
+Variable SECRET_KEY = <generated value>, with Display set to Masked
+Variable DATABASE_PATH = /app/server/data/database.sqlite
+State clearly that Unraid has no "Environment tab"; each variable is added via "Add another Path, Port, Variable, Label or Device" -> Variable.
+Tell the user to enable Autostart for the container.
+
+### 6. Verify
+- `docker logs --tail 30 vaultmark`
+- `ls -la /mnt/disk5/appdata/vaultmark/` should show database.sqlite after first start (if not, the DATABASE_PATH and volume path do not match)
+- curl the health endpoint if one exists
+
+### 7. HTTPS
+Short note: put it behind a reverse proxy such as the Caddy container with a two-line Caddyfile example; do not expose port 3000 directly to the internet.
+
+### 8. Updating
+Steps to update a locally built image: pull/copy new source, `docker build -t vaultmark-server .`, then in Unraid click the container -> Edit -> Apply (or `docker stop vaultmark && docker rm vaultmark` and recreate) so it uses the new image. Data persists because it lives in the mapped folder.
+
+### 9. Backups
+Note that copying a live SQLite file can produce an inconsistent backup; reference the backup method documented elsewhere in the README (or `sqlite3 database.sqlite ".backup backup.sqlite"`), and recommend including the data folder in the server's backup routine.
+
 ## Testing
 
 ### Server Tests
