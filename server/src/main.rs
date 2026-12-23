@@ -8,7 +8,7 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
 use std::net::SocketAddr;
-use tracing_subscriber::{layer::SubscriberExt, util::Either, EnvFilter};
+use tracing_subscriber::{layer::SubscriberExt, util::Either, filter::EnvFilter};
 
 #[derive(Serialize, Deserialize)]
 struct Bookmark {
@@ -39,7 +39,7 @@ async fn main() {
     // Initialize logging
     tracing_subscriber::registry()
         .with(
-            tracing_subscriber::EnvFilter::try_from_default_env()
+            EnvFilter::try_from_default_env()
                 .unwrap_or_else(|_| "vaultmark_server=debug".into()),
         )
         .with(tracing_subscriber::fmt::layer())
@@ -76,10 +76,12 @@ async fn main() {
     tracing::info!("Server starting on http://{}", addr);
     
     // Start server
-    axum::Server::bind(&addr)
-        .serve(app.into_make_service())
-        .await
-        .unwrap();
+    axum::serve(
+        axum::Server::bind(&addr)
+            .serve(app.into_make_service()),
+        tokio::signal::ctrl_c().await.expect("Failed to install CTRL-C signal handler")
+    ).await
+    .unwrap();
 }
 
 async fn health_check() -> &'static str {
