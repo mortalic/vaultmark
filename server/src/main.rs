@@ -8,9 +8,7 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
 use std::net::SocketAddr;
-use tracing_subscriber::{layer::SubscriberExt, filter::EnvFilter};
-
-#[tokio::main]
+use tracing_subscriber;
 
 #[derive(Serialize, Deserialize)]
 struct Bookmark {
@@ -39,13 +37,7 @@ struct SyncResponse {
 #[tokio::main]
 async fn main() {
     // Initialize logging
-    tracing_subscriber::registry()
-        .with(
-            tracing_subscriber::filter::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "vaultmark_server=debug".into()),
-        )
-        .with(tracing_subscriber::fmt::layer())
-        .init();
+    tracing_subscriber::fmt::init();
 
     // Create database pool
     let database_url = std::env::var("DATABASE_URL")
@@ -78,12 +70,10 @@ async fn main() {
     tracing::info!("Server starting on http://{}", addr);
     
     // Start server
-    axum::serve(
-        axum::serve(axum::Server::bind(axum::Server::bind(&addr)addr)
-            .serve(app.into_make_service()),
-        tokio::signal::ctrl_c().await.expect("Failed to install CTRL-C signal handler")
-    ).await
-    .unwrap();
+    axum::Server::bind(&addr)
+        .serve(app.into_make_service())
+        .await
+        .unwrap();
 }
 
 async fn health_check() -> &'static str {
