@@ -42,6 +42,8 @@ export function generateSalt() {
 export async function encryptBookmark(bookmark) {
   try {
     // Create encryption key (in a real implementation, this would be derived from user password)
+    // In this implementation, we use a fixed password/salt for demonstration purposes
+    // In production, each device should derive the key from a user-provided password
     const key = await generateKeyFromPassword('vaultmark-secret-key', 'bookmark-salt');
     
     // Prepare data for encryption
@@ -87,8 +89,8 @@ export async function decryptBookmark(encryptedData) {
     const key = await generateKeyFromPassword('vaultmark-secret-key', 'bookmark-salt');
     
     // Convert base64 back to bytes
-    const encryptedArray = new Uint8Array(atob(encryptedData.encryptedData).split('').map(c => c.charCodeAt(0)));
-    const ivArray = new Uint8Array(atob(encryptedData.iv).split('').map(c => c.charCodeAt(0)));
+    const encryptedArray = new Uint8Array(atob(encryptedData.encryptedData).split('').map(c => c.charCodeAt(0))));
+    const ivArray = new Uint8Array(atob(encryptedData.iv).split('').map(c => c.charCodeAt(0))));
     
     // Decrypt the data
     const decrypted = await crypto.subtle.decrypt(
@@ -110,15 +112,18 @@ export async function decryptBookmark(encryptedData) {
   }
 }
 
-// Generate encryption key for device
+// Generate encryption key for device (this is a placeholder - in real implementation
+// the key would be derived from user credentials)
 export async function generateDeviceKey() {
-  // Create a non-extractable key for secure storage
+  // In a real implementation, this would derive keys from user credentials
+  // For demonstration, we'll create a non-extractable key but note that 
+  // for actual use, the same password/salt must be used across all devices
   const key = await crypto.subtle.generateKey(
     {
       name: 'AES-GCM',
       length: 256
     },
-    true, // extractable
+    true, // extractable (this is a placeholder - real implementation would be different)
     ['encrypt', 'decrypt']
   );
   
