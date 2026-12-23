@@ -69,9 +69,9 @@ async fn main() {
     
     tracing::info!("Server starting on http://{}", addr);
     
-    // Start server
-    axum::Server::bind(&addr)
-        .serve(app.into_make_service())
+    // Start server - axum 0.7 syntax
+    let listener = tokio::net::TcpListener::bind(&addr).await.unwrap();
+    axum::serve(listener, app.into_make_service())
         .await
         .unwrap();
 }
