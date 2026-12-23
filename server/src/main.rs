@@ -47,7 +47,14 @@ async fn main() {
 
     // Create database pool
     let database_url = std::env::var("DATABASE_URL")
-        .unwrap_or_else(|_| "sqlite://./data/database.sqlite".to_string());
+        .unwrap_or_else(|_| {
+            // Default to /data/database.sqlite for Docker, ./data/database.sqlite for local development
+            if std::path::Path::new("/app/server/data").exists() {
+                "sqlite:///app/server/data/database.sqlite".to_string()
+            } else {
+                "sqlite://./data/database.sqlite".to_string()
+            }
+        });
     
     let pool = SqlitePool::connect(&database_url).await.unwrap();
     
