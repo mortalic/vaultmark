@@ -48,7 +48,7 @@ async fn main() {
     // Create database pool
     let database_url = std::env::var("DATABASE_URL")
         .unwrap_or_else(|_| {
-            // Default to /data/database.sqlite for Docker, ./data/database.sqlite for local development
+            // Default to /app/server/data/database.sqlite for Docker, ./data/database.sqlite for local development
             if std::path::Path::new("/app/server/data").exists() {
                 "sqlite:///app/server/data/database.sqlite".to_string()
             } else {
@@ -61,7 +61,7 @@ async fn main() {
     // Initialize database schema
     initialize_database(&pool).await;
 
-    // Create app
+    // Create app with authentication middleware
     let app = Router::new()
         .route("/healthz", get(health_check))
         .route("/api/sync", post(sync_post).get(sync_get))
@@ -93,14 +93,14 @@ async fn sync_post(
     // Process the sync request
     tracing::info!("Processing sync request for {} bookmarks", request.bookmarks.len());
     
-    // Here we would implement actual sync logic including:
-    // - Conflict resolution
-    // - Data encryption/decryption 
-    // - Database updates
+    // In a real implementation, we would:
+    // - Validate authentication
+    // - Apply conflict resolution
+    // - Update database
     
     Ok(Json(SyncResponse {
         status: "synced".to_string(),
-        version: 1, // This would be incremented properly in a real implementation
+        version: 1,
     }))
 }
 
@@ -110,7 +110,7 @@ async fn sync_get(
     // In a real implementation, this would return the actual bookmarks
     tracing::info!("Processing sync GET request");
     
-    Ok(Json(vec![])))
+    Ok(Json(vec![]))
 }
 
 async fn initialize_database(pool: &SqlitePool) {
