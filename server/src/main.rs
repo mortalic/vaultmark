@@ -8,7 +8,9 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
 use std::net::SocketAddr;
-use tracing_subscriber::{layer::SubscriberExt, util::Either, filter::EnvFilter};
+use tracing_subscriber::{layer::SubscriberExt, filter::EnvFilter};
+
+#[tokio::main]
 
 #[derive(Serialize, Deserialize)]
 struct Bookmark {
@@ -39,7 +41,7 @@ async fn main() {
     // Initialize logging
     tracing_subscriber::registry()
         .with(
-            EnvFilter::try_from_default_env()
+            tracing_subscriber::filter::EnvFilter::try_from_default_env()
                 .unwrap_or_else(|_| "vaultmark_server=debug".into()),
         )
         .with(tracing_subscriber::fmt::layer())
@@ -77,7 +79,7 @@ async fn main() {
     
     // Start server
     axum::serve(
-        axum::Server::bind(&addr)
+        axum::serve(axum::Server::bind(axum::Server::bind(&addr)addr)
             .serve(app.into_make_service()),
         tokio::signal::ctrl_c().await.expect("Failed to install CTRL-C signal handler")
     ).await
@@ -89,7 +91,7 @@ async fn health_check() -> &'static str {
 }
 
 async fn sync_post(
-    State(pool): State<SqlitePool>,
+    State(_pool): State<SqlitePool>,
     Json(request): Json<SyncRequest>,
 ) -> Result<Json<SyncResponse>, (StatusCode, String)> {
     // Process the sync request
@@ -107,7 +109,7 @@ async fn sync_post(
 }
 
 async fn sync_get(
-    State(pool): State<SqlitePool>,
+    State(_pool): State<SqlitePool>,
 ) -> Result<Json<Vec<Bookmark>>, (StatusCode, String)> {
     // In a real implementation, this would return the actual bookmarks
     tracing::info!("Processing sync GET request");
