@@ -25,20 +25,35 @@ FROM alpine:latest
 # Install ca-certificates for HTTPS support
 RUN apk --no-cache add ca-certificates
 
-WORKDIR /root/
+WORKDIR /app/server
 
-# Copy the built binary from the builder stage
-COPY --from=builder /app/target/release/vaultmark-server .
-
-# Create data directory
-RUN mkdir -p /data
+# Create data directory with proper permissions
+RUN mkdir -p /app/server/data && \
+    chown -R 1000:1000 /app/server/data
 
 # Expose port
 EXPOSE 3000
 
 # Set environment variables
 ENV PORT=3000
-ENV DATABASE_PATH=/data/database.sqlite
+ENV DATABASE_PATH=/app/server/data/database.sqlite
+
+# Create non-root user
+RUN adduser -D -u 1000 vaultmark
+
+# Copy the built binary from the builder stage
+COPY --from=builder /app/target/release/vaultmark-server .
+
+# Change ownership of binary
+RUN chown vaultmark:vaultmark vaultmark-server && \
+    chmod +x vaultmark-server
+
+# Switch to non-root user
+USER vaultmark
+
+# Add healthcheck
+HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
+  CMD curl -f http://localhost:3000/healthz || exit 1
 
 # Run the binary
 CMD ["./vaultmark-server"]
