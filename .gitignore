@@ -65,3 +65,6 @@ Cargo.lock
 .env.local
 # Exported container image (built with podman/docker save)
 server/vaultmark.tar.gz
+
+# Leftovers from the Aider era (replaced by OpenCode)
+.aider*
