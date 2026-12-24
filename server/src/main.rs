@@ -101,7 +101,8 @@ async fn sync_post(
     // Process the sync request
     tracing::info!("Processing sync request for {} bookmarks", request.bookmarks.len());
     
-    let mut transaction = pool.begin().await.map_err(|e| {
+    // Begin transaction
+    let mut tx = pool.begin().await.map_err(|e| {
         tracing::error!("Failed to begin transaction: {}", e);
         (StatusCode::INTERNAL_SERVER_ERROR, "Database error".to_string())
     })?;
@@ -140,7 +141,7 @@ async fn sync_post(
         .bind(&bookmark.updated_at)
         .bind(is_private)
         .bind(&bookmark.encrypted_data)
-        .execute(&mut transaction)
+        .execute(&mut tx)
         .await.map_err(|e| {
             tracing::error!("Failed to insert/update bookmark: {}", e);
             (StatusCode::INTERNAL_SERVER_ERROR, "Database error".to_string())
@@ -152,7 +153,7 @@ async fn sync_post(
         r#"SELECT COALESCE(version, 0) as version FROM sync_metadata WHERE device_id = ?"#,
     )
     .bind(&request.device_id)
-    .fetch_one(&mut transaction)
+    .fetch_one(&pool)
     .await
     .map_err(|e| {
         tracing::error!("Failed to fetch device version: {}", e);
@@ -174,14 +175,14 @@ async fn sync_post(
     .bind(&request.device_id)
     .bind(new_version)
     .bind(chrono::Utc::now().to_rfc3339())
-    .execute(&mut transaction)
+    .execute(&mut tx)
     .await.map_err(|e| {
         tracing::error!("Failed to update device metadata: {}", e);
         (StatusCode::INTERNAL_SERVER_ERROR, "Database error".to_string())
     })?;
 
     // Commit the transaction
-    transaction.commit().await.map_err(|e| {
+    tx.commit().await.map_err(|e| {
         tracing::error!("Failed to commit transaction: {}", e);
         (StatusCode::INTERNAL_SERVER_ERROR, "Database error".to_string())
     })?;
