@@ -95,7 +95,7 @@ async fn health_check() -> &'static str {
 }
 
 async fn sync_post(
-    State(pool): State<SqlitePool>,
+    State(_pool): State<SqlitePool>,
     Json(request): Json<SyncRequest>,
 ) -> Result<Json<SyncResponse>, (StatusCode, String)> {
     // Process the sync request
