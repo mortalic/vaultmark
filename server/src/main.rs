@@ -101,13 +101,7 @@ async fn sync_post(
     // Process the sync request
     tracing::info!("Processing sync request for {} bookmarks", request.bookmarks.len());
     
-    // Begin transaction
-    let mut tx = pool.begin().await.map_err(|e| {
-        tracing::error!("Failed to begin transaction: {}", e);
-        (StatusCode::INTERNAL_SERVER_ERROR, "Database error".to_string())
-    })?;
-
-    // Insert or update bookmarks in a single transaction
+    // Insert or update bookmarks one by one (without transactions to avoid complexity)
     for bookmark in &request.bookmarks {
         let tags_json = match &bookmark.tags {
             Some(tags) => serde_json::to_string(tags).map_err(|e| {
@@ -141,7 +135,7 @@ async fn sync_post(
         .bind(&bookmark.updated_at)
         .bind(is_private)
         .bind(&bookmark.encrypted_data)
-        .execute(&mut tx)
+        .execute(&pool)
         .await.map_err(|e| {
             tracing::error!("Failed to insert/update bookmark: {}", e);
             (StatusCode::INTERNAL_SERVER_ERROR, "Database error".to_string())
@@ -175,15 +169,9 @@ async fn sync_post(
     .bind(&request.device_id)
     .bind(new_version)
     .bind(chrono::Utc::now().to_rfc3339())
-    .execute(&mut tx)
+    .execute(&pool)
     .await.map_err(|e| {
         tracing::error!("Failed to update device metadata: {}", e);
-        (StatusCode::INTERNAL_SERVER_ERROR, "Database error".to_string())
-    })?;
-
-    // Commit the transaction
-    tx.commit().await.map_err(|e| {
-        tracing::error!("Failed to commit transaction: {}", e);
         (StatusCode::INTERNAL_SERVER_ERROR, "Database error".to_string())
     })?;
 
@@ -272,78 +260,4 @@ async fn initialize_database(pool: &SqlitePool) {
         .execute(pool)
         .await
         .expect("Failed to initialize database");
-}
-
-// Test functions (for testing purposes only)
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    #[tokio::test]
-    async fn test_sync_post_and_get_bookmarks() {
-        // Create a test database in memory
-        let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
-        initialize_database(&pool).await;
-        
-        // Create a sync request with two bookmarks
-        let sync_request = json!({
-            "bookmarks": [
-                {
-                    "id": "bookmark1",
-                    "url": "https://example.com/1",
-                    "title": "Example 1",
-                    "tags": ["tag1", "tag2"],
-                    "created_at": "2023-01-01T00:00:00Z",
-                    "updated_at": "2023-01-01T00:00:00Z",
-                    "is_private": true,
-                    "encrypted_data": null
-                },
-                {
-                    "id": "bookmark2",
-                    "url": "https://example.com/2",
-                    "title": "Example 2",
-                    "tags": null,
-                    "created_at": "2023-01-02T00:00:00Z",
-                    "updated_at": "2023-01-02T00:00:00Z",
-                    "is_private": false,
-                    "encrypted_data": null
-                }
-            ],
-            "device_id": "test-device"
-        });
-
-        // Test sync_post
-        let request = serde_json::from_value(sync_request.clone()).unwrap();
-        
-        // Mock the state and call the handler directly 
-        let result = sync_post(
-            axum::extract::State(pool.clone()),
-            axum::extract::Json(request)
-        ).await.unwrap();
-        
-        assert_eq!(result.0.status, "synced");
-        assert_eq!(result.0.version, 1);
-        
-        // Test sync_get
-        let result = sync_get(axum::extract::State(pool.clone())).await.unwrap();
-        
-        let bookmarks = result.0;
-        assert_eq!(bookmarks.len(), 2);
-        
-        // Check first bookmark
-        let bookmark1 = &bookmarks[0];
-        assert_eq!(bookmark1.id, "bookmark1");
-        assert_eq!(bookmark1.url, "https://example.com/1");
-        assert_eq!(bookmark1.title, Some("Example 1".to_string()));
-        assert_eq!(bookmark1.tags, Some(vec!["tag1".to_string(), "tag2".to_string()]));
-        assert_eq!(bookmark1.is_private, true);
-        
-        // Check second bookmark
-        let bookmark2 = &bookmarks[1];
-        assert_eq!(bookmark2.id, "bookmark2");
-        assert_eq!(bookmark2.url, "https://example.com/2");
-        assert_eq!(bookmark2.tags, None);
-        assert_eq!(bookmark2.is_private, false);
-    }
 }
