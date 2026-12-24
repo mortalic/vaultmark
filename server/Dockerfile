@@ -9,12 +9,12 @@ RUN apk add --no-cache musl-dev
 WORKDIR /app
 
 # Copy Cargo files first for better caching
-COPY server/Cargo.toml .
-COPY server/Cargo.lock .
+COPY ./Cargo.toml .
+COPY ./Cargo.lock .
 
 # Create src directory and copy source files
-RUN mkdir -p server/src
-COPY server/src/main.rs server/src/
+RUN mkdir -p src
+COPY ./src/main.rs src/
 
 # Build the application
 RUN cargo build --release
