@@ -1,111 +1,139 @@
-# Unraid Docker Deployment Instructions for vaultmark
+# Running vaultmark-server on Unraid
 
-## Prerequisites
-- Unraid server with Docker support enabled
-- Vaultmark Docker image built and available (or pull from Docker Hub)
+The image is not published to a registry, so it is built on a development
+machine, copied to the Unraid server as a tarball, and loaded there. The
+container is then created once in the Unraid GUI.
 
-## Step-by-Step Installation
+## Current limitations
 
-### 1. Create Required Directory Structure
-First, create the data directory on your Unraid server:
+- **No authentication.** The server does not read `SECRET_KEY` or `AUTH_TOKEN`;
+  anyone who can reach the port can call the API. Keep it on your LAN.
+- **Sync is a stub.** `POST /api/sync` accepts a request and stores nothing;
+  `GET /api/sync` returns an empty list.
+- **The extension only talks to `http://localhost:3000`** (hardcoded in
+  `extension/src/sync.js`). It cannot be pointed at an Unraid server yet.
+
+## Settings the server reads
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `PORT` | `3000` | Port the server listens on inside the container |
+| `DATABASE_PATH` | `/app/server/data/database.sqlite` | SQLite file; created on first start |
+| `DATABASE_URL` | unset | Optional `sqlite://...` URL; overrides `DATABASE_PATH` |
+
+No other variables have any effect.
+
+## 1. Build and export the image (development machine)
+
 ```bash
-mkdir -p /mnt/user/appdata/vaultmark
+cd server
+docker build -t vaultmark-server .        # podman works the same way
+docker save vaultmark-server | gzip > vaultmark.tar.gz
 ```
 
-### 2. Add Container in Unraid GUI
-1. Open Unraid GUI and navigate to **Docker** section
-2. Click **Add Container**
-3. Fill in the container details:
+Podman tags the image `localhost/vaultmark-server`; real Docker tags it
+`vaultmark-server`. The name is kept when the tarball is loaded on Unraid, and
+it is the name to enter in the Repository field in step 4.
 
-### 3. Container Configuration
+Copy `vaultmark.tar.gz` to a share on the Unraid server.
 
-**Name**: `vaultmark`  
-**Repository**: `vaultmark-server` (or use your custom image name)  
-**Network Type**: `Bridge`  
+The Dockerfile builds and runs on the same Debian release. Do not change the
+runtime stage to Alpine: the binary is linked against glibc and fails there
+with `exec ./vaultmark-server: no such file or directory`.
 
-### 4. Port Mapping
-- **Host Port**: `3000` (you can change this if needed)
-- **Container Port**: `3000`
-- **Protocol**: `TCP`
+## 2. Load the image (Unraid terminal)
 
-### 5. Volume Mappings
-Add the following volume mappings:
-```
-Host Path: /mnt/user/appdata/vaultmark/data
-Container Path: /app/server/data
+```bash
+docker load -i /mnt/user/<share>/vaultmark.tar.gz
+docker images | grep vaultmark
 ```
 
-This ensures data persistence for your database and configuration.
+Note the exact repository name printed, for example `localhost/vaultmark-server`.
 
-### 6. Environment Variables
-Set the following environment variables in the "Environment" tab:
+## 3. Create the data folder (Unraid terminal)
 
-```
-PORT=3000
-SECRET_KEY=<your-secure-secret-key>
-DATABASE_PATH=/app/server/data/database.sqlite
-AUTH_TOKEN=<your-auth-token>
+```bash
+mkdir -p /mnt/disk5/appdata/vaultmark
 ```
 
-**Important**: Generate secure keys using `openssl rand -hex 32` for both SECRET_KEY and AUTH_TOKEN.
+Use a direct disk or pool path (`/mnt/disk5/...`, `/mnt/cache/...`) rather than
+`/mnt/user/...`, so the SQLite file stays on one device. The container runs as
+root, so no `chown` is needed.
 
-### 7. Advanced Settings (Optional)
-For additional security and performance:
-1. **Memory Limit**: Set appropriate limits (default usually sufficient)
-2. **CPU Affinity**: Assign to specific CPU cores if desired
-3. **Restart Policy**: Set to "unless stopped" or "always"
+## 4. Create the container (Unraid GUI)
 
-### 8. Start Container
-Click **Apply** to create and start the container.
+If a container named `vaultmark` already exists from the command line, remove
+it first (`docker stop vaultmark; docker rm vaultmark`). The data folder is not
+affected.
 
-## Configuration Notes
+Docker tab -> **Add Container**. Switch **Basic View** to **Advanced View**
+(top right) so every field below is visible.
 
-### Data Directory
-The `/app/server/data` directory inside the container maps to `/mnt/user/appdata/vaultmark/data` on your host system. This is where:
-- SQLite database files are stored
-- All persistent data is kept
+| Field | Value |
+|---|---|
+| Template | leave empty |
+| Name | `vaultmark` |
+| Repository | `localhost/vaultmark-server` (the name from step 2) |
+| WebUI | `http://[IP]:[PORT:3000]/healthz` |
+| Extra Parameters | `--init --restart unless-stopped` |
+| Network Type | `Bridge` |
+| Privileged | Off |
 
-### Security Considerations
-1. **HTTPS**: For production use, configure reverse proxy with HTTPS through Nginx Proxy Manager or SWAG
-2. **Firewall**: Ensure port 3000 is properly firewalled if not on internal network
-3. **Access Control**: Use your Unraid server's authentication for access
+Then use **Add another Path, Port, Variable, Label or Device** three times:
 
-### Backup Strategy
-Regularly backup the `/mnt/user/appdata/vaultmark/data` directory to protect your bookmarks and encryption keys.
+| Config Type | Name | Container side | Host side / value |
+|---|---|---|---|
+| Port | `API` | Container Port `3000`, TCP | Host Port `3000` |
+| Path | `Data` | Container Path `/app/server/data`, Read/Write | Host Path `/mnt/disk5/appdata/vaultmark` |
+| Variable | `Database path` | Key `DATABASE_PATH` | Value `/app/server/data/database.sqlite` |
 
-## Accessing vaultmark
-Once running, you can access the server at:
+If host port 3000 is taken, change only the Host Port. Check with:
+
+```bash
+docker ps --format '{{.Names}} {{.Ports}}' | grep ':3000->'
 ```
-http://your-unraid-ip:3000
+
+Click **Apply**. Unraid uses the image loaded in step 2; it only tries to pull
+when no local image matches the Repository name, so a pull error here means the
+name does not match `docker images`.
+
+`--init` lets the container stop promptly (the server does not handle SIGTERM
+itself). The Docker tab will show the update status as not available, because
+the image does not come from a registry.
+
+## 5. Verify
+
+```bash
+docker logs --tail 20 vaultmark
+curl http://localhost:3000/healthz
+ls -la /mnt/disk5/appdata/vaultmark/
 ```
 
-## Updating the Container
-1. Stop the container in Unraid GUI
-2. Pull latest image from Docker Hub (if using public image)
-3. Start the container
+Expected: a log line `Server starting on http://0.0.0.0:3000`, the response
+`OK`, and a `database.sqlite` file. There is no web page; `/healthz` and
+`/api/sync` are the only routes.
 
-The vaultmark server will automatically use any existing database files, maintaining your bookmark history during updates.
+## Updating
+
+1. Rebuild and export on the development machine (step 1) and copy the tarball over.
+2. `docker load -i .../vaultmark.tar.gz` on Unraid.
+3. Recreate the container so it uses the new image: Docker tab -> click the
+   `vaultmark` icon -> **Edit** -> **Apply**.
+4. Optionally remove the old, now untagged image: `docker image prune`.
+
+The database in the data folder is kept across updates.
+
+## Backups
+
+Stop the container, then copy `/mnt/disk5/appdata/vaultmark/`. Copying the
+SQLite file while the server is running can produce an inconsistent backup.
 
 ## Troubleshooting
-- **Container won't start**: Check logs in Unraid Docker section
-- **Database issues**: Verify permissions on `/mnt/user/appdata/vaultmark/data` directory
-- **Port conflicts**: Ensure port 3000 is not used by another service
 
-The container will automatically create the necessary database files and configuration when first started.
-
-## Example Docker Run Command (for reference)
-```bash
-docker run -d \
-  --name=vaultmark \
-  --network=bridge \
-  -p 3000:3000 \
-  -v /mnt/user/appdata/vaultmark/data:/app/server/data \
-  -e PORT=3000 \
-  -e SECRET_KEY=<your-secure-secret-key> \
-  -e DATABASE_PATH=/app/server/data/database.sqlite \
-  -e AUTH_TOKEN=<your-auth-token> \
-  --restart unless-stopped \
-  vaultmark-server
-```
-
-This setup provides a secure, self-hosted bookmark synchronization system that can be easily managed through your Unraid interface while maintaining the privacy-first design of vaultmark.
+| Symptom | Cause |
+|---|---|
+| `exec ./vaultmark-server: no such file or directory` | Image built on an Alpine base, or an old image is still loaded. Rebuild with `server/Dockerfile` and load again. |
+| `GLIBC_2.xx not found` | Binary copied into an older base image than it was built on. Build with `server/Dockerfile` instead of copying a host binary. |
+| `Failed to open database` in the logs | The data path is not mapped, is read-only, or `DATABASE_PATH` points outside the mapped folder. |
+| Unraid reports a failed pull on Apply | Repository does not exactly match the name shown by `docker images`. |
+| Port already allocated | Another container uses host port 3000; choose a different Host Port. |
