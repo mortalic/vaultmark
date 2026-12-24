@@ -1,4 +1,3 @@
-cat > final.Dockerfile << 'EOF'
 FROM alpine:latest
 RUN apk add --no-cache ca-certificates
 
@@ -12,4 +11,3 @@ COPY ./target/release/vaultmark-server .
 
 EXPOSE 3000
 CMD ["./vaultmark-server"]
-EOF
