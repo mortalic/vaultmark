@@ -119,7 +119,7 @@ async fn sync_post(
         let is_private = if bookmark.is_private { 1 } else { 0 };
 
         // Insert or update bookmark
-        sqlx::query!(
+        sqlx::query(
             r#"
             INSERT INTO bookmarks (id, url, title, tags, created_at, updated_at, is_private, encrypted_data)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -131,15 +131,15 @@ async fn sync_post(
                 is_private = excluded.is_private,
                 encrypted_data = excluded.encrypted_data
             "#,
-            bookmark.id,
-            bookmark.url,
-            bookmark.title,
-            tags_json,
-            bookmark.created_at,
-            bookmark.updated_at,
-            is_private,
-            bookmark.encrypted_data
         )
+        .bind(&bookmark.id)
+        .bind(&bookmark.url)
+        .bind(&bookmark.title)
+        .bind(&tags_json)
+        .bind(&bookmark.created_at)
+        .bind(&bookmark.updated_at)
+        .bind(is_private)
+        .bind(&bookmark.encrypted_data)
         .execute(&mut transaction)
         .await.map_err(|e| {
             tracing::error!("Failed to insert/update bookmark: {}", e);
@@ -148,10 +148,10 @@ async fn sync_post(
     }
 
     // Update or insert device metadata with version increment
-    let current_version = sqlx::query_scalar!(
+    let current_version = sqlx::query_scalar(
         r#"SELECT COALESCE(version, 0) as version FROM sync_metadata WHERE device_id = ?"#,
-        request.device_id
     )
+    .bind(&request.device_id)
     .fetch_one(&mut transaction)
     .await
     .map_err(|e| {
@@ -162,7 +162,7 @@ async fn sync_post(
 
     let new_version = current_version + 1;
 
-    sqlx::query!(
+    sqlx::query(
         r#"
         INSERT INTO sync_metadata (device_id, version, updated_at)
         VALUES (?, ?, ?)
@@ -170,10 +170,10 @@ async fn sync_post(
             version = excluded.version,
             updated_at = excluded.updated_at
         "#,
-        request.device_id,
-        new_version,
-        chrono::Utc::now().to_rfc3339()
     )
+    .bind(&request.device_id)
+    .bind(new_version)
+    .bind(chrono::Utc::now().to_rfc3339())
     .execute(&mut transaction)
     .await.map_err(|e| {
         tracing::error!("Failed to update device metadata: {}", e);
@@ -196,7 +196,7 @@ async fn sync_get(
     State(pool): State<SqlitePool>,
 ) -> Result<Json<Vec<Bookmark>>, (StatusCode, String)> {
     // Return all stored bookmarks
-    let rows = sqlx::query!(
+    let rows = sqlx::query(
         r#"
         SELECT id, url, title, tags, created_at, updated_at, is_private, encrypted_data 
         FROM bookmarks
@@ -213,9 +213,9 @@ async fn sync_get(
     let mut bookmarks = Vec::new();
     
     for row in rows {
-        let tags = match &row.tags {
+        let tags = match row.get::<Option<String>, _>("tags") {
             Some(tags_str) if !tags_str.is_empty() => {
-                serde_json::from_str(tags_str).map_err(|e| {
+                serde_json::from_str(&tags_str).map_err(|e| {
                     tracing::error!("Failed to deserialize tags: {}", e);
                     (StatusCode::INTERNAL_SERVER_ERROR, "Deserialization error".to_string())
                 })?
@@ -223,17 +223,17 @@ async fn sync_get(
             _ => None,
         };
 
-        let is_private = row.is_private != 0;
+        let is_private = row.get::<i32, _>("is_private") != 0;
 
         bookmarks.push(Bookmark {
-            id: row.id,
-            url: row.url,
-            title: row.title,
+            id: row.get("id"),
+            url: row.get("url"),
+            title: row.get("title"),
             tags,
-            created_at: row.created_at,
-            updated_at: row.updated_at,
+            created_at: row.get("created_at"),
+            updated_at: row.get("updated_at"),
             is_private,
-            encrypted_data: row.encrypted_data,
+            encrypted_data: row.get("encrypted_data"),
         });
     }
 
@@ -271,4 +271,78 @@ async fn initialize_database(pool: &SqlitePool) {
         .execute(pool)
         .await
         .expect("Failed to initialize database");
+}
+
+// Test functions (for testing purposes only)
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[tokio::test]
+    async fn test_sync_post_and_get_bookmarks() {
+        // Create a test database in memory
+        let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
+        initialize_database(&pool).await;
+        
+        // Create a sync request with two bookmarks
+        let sync_request = json!({
+            "bookmarks": [
+                {
+                    "id": "bookmark1",
+                    "url": "https://example.com/1",
+                    "title": "Example 1",
+                    "tags": ["tag1", "tag2"],
+                    "created_at": "2023-01-01T00:00:00Z",
+                    "updated_at": "2023-01-01T00:00:00Z",
+                    "is_private": true,
+                    "encrypted_data": null
+                },
+                {
+                    "id": "bookmark2",
+                    "url": "https://example.com/2",
+                    "title": "Example 2",
+                    "tags": null,
+                    "created_at": "2023-01-02T00:00:00Z",
+                    "updated_at": "2023-01-02T00:00:00Z",
+                    "is_private": false,
+                    "encrypted_data": null
+                }
+            ],
+            "device_id": "test-device"
+        });
+
+        // Test sync_post
+        let request = serde_json::from_value(sync_request.clone()).unwrap();
+        
+        // Mock the state and call the handler directly 
+        let result = sync_post(
+            axum::extract::State(pool.clone()),
+            axum::extract::Json(request)
+        ).await.unwrap();
+        
+        assert_eq!(result.0.status, "synced");
+        assert_eq!(result.0.version, 1);
+        
+        // Test sync_get
+        let result = sync_get(axum::extract::State(pool.clone())).await.unwrap();
+        
+        let bookmarks = result.0;
+        assert_eq!(bookmarks.len(), 2);
+        
+        // Check first bookmark
+        let bookmark1 = &bookmarks[0];
+        assert_eq!(bookmark1.id, "bookmark1");
+        assert_eq!(bookmark1.url, "https://example.com/1");
+        assert_eq!(bookmark1.title, Some("Example 1".to_string()));
+        assert_eq!(bookmark1.tags, Some(vec!["tag1".to_string(), "tag2".to_string()]));
+        assert_eq!(bookmark1.is_private, true);
+        
+        // Check second bookmark
+        let bookmark2 = &bookmarks[1];
+        assert_eq!(bookmark2.id, "bookmark2");
+        assert_eq!(bookmark2.url, "https://example.com/2");
+        assert_eq!(bookmark2.tags, None);
+        assert_eq!(bookmark2.is_private, false);
+    }
 }
