@@ -1,35 +1,29 @@
-# Use a multi-stage approach to ensure all dependencies are present
-FROM rust:1.70-alpine AS builder
-
-# Install musl-dev for better compatibility
-RUN apk add --no-cache musl-dev
+# Build and runtime stages use the same Debian release (trixie), so the binary's
+# glibc always matches the image it runs in. Do not swap the runtime stage for
+# Alpine: Alpine uses musl, and a glibc binary fails there with
+# "exec ./vaultmark-server: no such file or directory".
+FROM docker.io/library/rust:1-trixie AS builder
 
 WORKDIR /app
 
-# Copy source files
-COPY ./Cargo.toml .
-COPY ./Cargo.lock .
-COPY ./src/main.rs ./src/
+# Build dependencies first so they stay cached when only src/ changes
+COPY Cargo.toml Cargo.lock ./
+RUN mkdir src && echo 'fn main() {}' > src/main.rs && cargo build --release --locked
 
-# Build the application
-RUN cargo build --release
+COPY src ./src
+RUN touch src/main.rs && cargo build --release --locked
 
-# Final stage - use a more complete base image
-FROM alpine:latest
+FROM docker.io/library/debian:trixie-slim
 
-# Install ca-certificates for HTTPS support
-RUN apk --no-cache add ca-certificates
-
-# Create the server directory structure
 WORKDIR /app/server
 
-# Copy the built binary from the builder stage
 COPY --from=builder /app/target/release/vaultmark-server .
 
-# Make it executable
-RUN chmod +x vaultmark-server
+# SQLite database lives here; mount a host directory over it to persist data
+RUN mkdir -p /app/server/data
+VOLUME /app/server/data
 
+ENV PORT=3000
 EXPOSE 3000
 
-# Run with proper error handling
 CMD ["./vaultmark-server"]

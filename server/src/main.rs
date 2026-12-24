@@ -6,8 +6,10 @@ use axum::{
     Router,
 };
 use serde::{Deserialize, Serialize};
+use sqlx::sqlite::SqliteConnectOptions;
 use sqlx::SqlitePool;
 use std::net::SocketAddr;
+use std::str::FromStr;
 use tracing_subscriber;
 
 #[derive(Serialize, Deserialize)]
@@ -40,17 +42,29 @@ async fn main() {
     tracing_subscriber::fmt::init();
 
     // Create database pool
-    let database_url = std::env::var("DATABASE_URL")
-        .unwrap_or_else(|_| {
-            // Default to /app/server/data/database.sqlite for Docker, ./data/database.sqlite for local development
-            if std::path::Path::new("/app/server/data").exists() {
-                "sqlite:///app/server/data/database.sqlite".to_string()
-            } else {
-                "sqlite://./data/database.sqlite".to_string()
-            }
-        });
-    
-    let pool = SqlitePool::connect(&database_url).await.unwrap();
+    // DATABASE_URL (sqlite://...) wins, then DATABASE_PATH (plain file path), then a default:
+    // /app/server/data/database.sqlite for Docker, ./data/database.sqlite for local development
+    let connect_options = match std::env::var("DATABASE_URL") {
+        Ok(url) => SqliteConnectOptions::from_str(&url).expect("Invalid DATABASE_URL"),
+        Err(_) => {
+            let path = std::env::var("DATABASE_PATH").unwrap_or_else(|_| {
+                if std::path::Path::new("/app/server/data").exists() {
+                    "/app/server/data/database.sqlite".to_string()
+                } else {
+                    "./data/database.sqlite".to_string()
+                }
+            });
+            SqliteConnectOptions::new().filename(path)
+        }
+    }
+    // Create the database file on first start instead of failing with "unable to open database file"
+    .create_if_missing(true);
+
+    tracing::info!("Opening database at {}", connect_options.clone().get_filename().display());
+
+    let pool = SqlitePool::connect_with(connect_options)
+        .await
+        .expect("Failed to open database (is the data directory mounted and writable?)");
     
     // Initialize database schema
     initialize_database(&pool).await;
