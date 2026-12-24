@@ -29,7 +29,8 @@
   
   "action": {
     "default_popup": "popup/index.html",
-    "default_title": "vaultmark"
+    "default_title": "vaultmark",
+    "default_area": "navbar"
   },
   
   "sidebar_action": {
@@ -40,6 +41,10 @@
   "background": {
     "scripts": ["src/background.js"],
     "type": "module"
+  },
+
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'"
   },
 
   "options_ui": {

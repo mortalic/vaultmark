@@ -73,6 +73,10 @@ field is missing:
 
 - Target is Firefox. Use the `browser.*` APIs, `background.scripts` (not
   `service_worker`), and no inline scripts in HTML pages.
+- Keep `content_security_policy.extension_pages` in `manifest.json` as
+  `script-src 'self'`. The Manifest V3 default adds `upgrade-insecure-requests`,
+  which silently turns requests to an `http://` LAN server into `https://` and
+  makes every sync fail.
 - The server URL is a user setting stored as `server_url` in
   `browser.storage.local`. Read it with `getServerUrl()` from
   `extension/src/sync.js`; never hardcode a server address.

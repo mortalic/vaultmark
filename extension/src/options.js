@@ -38,7 +38,13 @@ async function saveSettings(serverUrlInput) {
 
     await browser.storage.local.set({ server_url: serverUrl });
     serverUrlInput.value = serverUrl;
-    showStatus('Saved');
+
+    showStatus('Saved. Checking the server...');
+    if (await isVaultmarkServer(serverUrl)) {
+      showStatus('Saved. Connected to the vaultmark server.');
+    } else {
+      showStatus(`Saved, but no vaultmark server answered at ${serverUrl}/healthz. Check the address and port (the server listens on http, port 3000 by default).`, true);
+    }
   } catch (error) {
     console.error('Error saving settings:', error);
     showStatus('Could not save settings', true);
@@ -50,6 +56,20 @@ function isValidServerUrl(value) {
     const url = new URL(value);
     return url.protocol === 'http:' || url.protocol === 'https:';
   } catch (error) {
+    return false;
+  }
+}
+
+// A vaultmark server answers GET /healthz with the plain text "OK"
+async function isVaultmarkServer(serverUrl) {
+  try {
+    const response = await fetch(`${serverUrl}/healthz`, {
+      redirect: 'error',
+      signal: AbortSignal.timeout(5000)
+    });
+    return response.ok && (await response.text()).trim() === 'OK';
+  } catch (error) {
+    console.error('Server check failed:', error);
     return false;
   }
 }
