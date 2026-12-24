@@ -95,30 +95,149 @@ async fn health_check() -> &'static str {
 }
 
 async fn sync_post(
-    State(_pool): State<SqlitePool>,
+    State(pool): State<SqlitePool>,
     Json(request): Json<SyncRequest>,
 ) -> Result<Json<SyncResponse>, (StatusCode, String)> {
     // Process the sync request
     tracing::info!("Processing sync request for {} bookmarks", request.bookmarks.len());
     
-    // In a real implementation, we would:
-    // - Validate authentication
-    // - Apply conflict resolution
-    // - Update database
-    
+    let mut transaction = pool.begin().await.map_err(|e| {
+        tracing::error!("Failed to begin transaction: {}", e);
+        (StatusCode::INTERNAL_SERVER_ERROR, "Database error".to_string())
+    })?;
+
+    // Insert or update bookmarks in a single transaction
+    for bookmark in &request.bookmarks {
+        let tags_json = match &bookmark.tags {
+            Some(tags) => serde_json::to_string(tags).map_err(|e| {
+                tracing::error!("Failed to serialize tags: {}", e);
+                (StatusCode::INTERNAL_SERVER_ERROR, "Serialization error".to_string())
+            })?,
+            None => String::new(),
+        };
+
+        let is_private = if bookmark.is_private { 1 } else { 0 };
+
+        // Insert or update bookmark
+        sqlx::query!(
+            r#"
+            INSERT INTO bookmarks (id, url, title, tags, created_at, updated_at, is_private, encrypted_data)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                url = excluded.url,
+                title = excluded.title,
+                tags = excluded.tags,
+                updated_at = excluded.updated_at,
+                is_private = excluded.is_private,
+                encrypted_data = excluded.encrypted_data
+            "#,
+            bookmark.id,
+            bookmark.url,
+            bookmark.title,
+            tags_json,
+            bookmark.created_at,
+            bookmark.updated_at,
+            is_private,
+            bookmark.encrypted_data
+        )
+        .execute(&mut transaction)
+        .await.map_err(|e| {
+            tracing::error!("Failed to insert/update bookmark: {}", e);
+            (StatusCode::INTERNAL_SERVER_ERROR, "Database error".to_string())
+        })?;
+    }
+
+    // Update or insert device metadata with version increment
+    let current_version = sqlx::query_scalar!(
+        r#"SELECT COALESCE(version, 0) as version FROM sync_metadata WHERE device_id = ?"#,
+        request.device_id
+    )
+    .fetch_one(&mut transaction)
+    .await
+    .map_err(|e| {
+        tracing::error!("Failed to fetch device version: {}", e);
+        (StatusCode::INTERNAL_SERVER_ERROR, "Database error".to_string())
+    })?
+    .version;
+
+    let new_version = current_version + 1;
+
+    sqlx::query!(
+        r#"
+        INSERT INTO sync_metadata (device_id, version, updated_at)
+        VALUES (?, ?, ?)
+        ON CONFLICT(device_id) DO UPDATE SET
+            version = excluded.version,
+            updated_at = excluded.updated_at
+        "#,
+        request.device_id,
+        new_version,
+        chrono::Utc::now().to_rfc3339()
+    )
+    .execute(&mut transaction)
+    .await.map_err(|e| {
+        tracing::error!("Failed to update device metadata: {}", e);
+        (StatusCode::INTERNAL_SERVER_ERROR, "Database error".to_string())
+    })?;
+
+    // Commit the transaction
+    transaction.commit().await.map_err(|e| {
+        tracing::error!("Failed to commit transaction: {}", e);
+        (StatusCode::INTERNAL_SERVER_ERROR, "Database error".to_string())
+    })?;
+
     Ok(Json(SyncResponse {
         status: "synced".to_string(),
-        version: 1,
+        version: new_version,
     }))
 }
 
 async fn sync_get(
-    State(_pool): State<SqlitePool>,
+    State(pool): State<SqlitePool>,
 ) -> Result<Json<Vec<Bookmark>>, (StatusCode, String)> {
-    // In a real implementation, this would return the actual bookmarks
-    tracing::info!("Processing sync GET request");
+    // Return all stored bookmarks
+    let rows = sqlx::query!(
+        r#"
+        SELECT id, url, title, tags, created_at, updated_at, is_private, encrypted_data 
+        FROM bookmarks
+        ORDER BY created_at
+        "#
+    )
+    .fetch_all(&pool)
+    .await
+    .map_err(|e| {
+        tracing::error!("Failed to fetch bookmarks: {}", e);
+        (StatusCode::INTERNAL_SERVER_ERROR, "Database error".to_string())
+    })?;
+
+    let mut bookmarks = Vec::new();
     
-    Ok(Json(vec![]))
+    for row in rows {
+        let tags = match &row.tags {
+            Some(tags_str) if !tags_str.is_empty() => {
+                serde_json::from_str(tags_str).map_err(|e| {
+                    tracing::error!("Failed to deserialize tags: {}", e);
+                    (StatusCode::INTERNAL_SERVER_ERROR, "Deserialization error".to_string())
+                })?
+            },
+            _ => None,
+        };
+
+        let is_private = row.is_private != 0;
+
+        bookmarks.push(Bookmark {
+            id: row.id,
+            url: row.url,
+            title: row.title,
+            tags,
+            created_at: row.created_at,
+            updated_at: row.updated_at,
+            is_private,
+            encrypted_data: row.encrypted_data,
+        });
+    }
+
+    Ok(Json(bookmarks))
 }
 
 async fn initialize_database(pool: &SqlitePool) {
