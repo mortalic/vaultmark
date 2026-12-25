@@ -4,7 +4,6 @@ use axum::{
     response::Json,
     routing::{get, post},
     Router,
-    Json as AxumJson,
 };
 use serde::{Deserialize, Serialize};
 use sqlx::sqlite::SqliteConnectOptions;
@@ -515,5 +514,56 @@ mod tests {
         // This should work without panicking
         let result = sync_post(State(pool.clone()), Json(valid_request)).await;
         assert!(result.is_ok());
+    }
+    
+    #[tokio::test]
+    async fn test_sync_post_handles_empty_device_id() {
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        
+        initialize_database(&pool).await;
+        
+        // Test with empty device_id - should return error
+        let request = SyncRequest {
+            device_id: "".to_string(),
+            bookmarks: vec![],
+        };
+        
+        let result = sync_post(State(pool.clone()), Json(request)).await;
+        assert!(result.is_err());
+    }
+    
+    #[tokio::test]
+    async fn test_sync_post_handles_empty_bookmark_id() {
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        
+        initialize_database(&pool).await;
+        
+        // Test with empty bookmark ID - should return error
+        let request = SyncRequest {
+            device_id: "test-device".to_string(),
+            bookmarks: vec![
+                Bookmark {
+                    id: "".to_string(), // Empty ID
+                    url: "https://example.com/1".to_string(),
+                    title: None,
+                    tags: None,
+                    created_at: "2023-01-01T00:00:00Z".to_string(),
+                    updated_at: "2023-01-01T00:00:00Z".to_string(),
+                    is_private: false,
+                    encrypted_data: None,
+                },
+            ],
+        };
+        
+        let result = sync_post(State(pool.clone()), Json(request)).await;
+        assert!(result.is_err());
     }
 }
