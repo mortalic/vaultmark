@@ -57,7 +57,7 @@ extension/
 ├── icons/               # Extension icons
 ├── src/                   # Source code
 │   ├── background.js       # Background service worker
-│   ├── content.js         # Content scripts
+
 │   ├── encryption.js        # Encryption utilities
 │   ├── sync.js             # Sync utilities
 │   └── popup.js        # Popup UI
