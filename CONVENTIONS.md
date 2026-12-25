@@ -6,8 +6,8 @@ Project facts for anyone (person or coding agent) working in this repository.
 
 - The server (`server/`, Rust, axum + sqlx/SQLite) runs in Docker on an Unraid
   box. Deployment works and is documented in `UNRAID_INSTRUCTIONS.md`.
-- The server has two routes: `GET /healthz` and `/api/sync`. Sync is a stub:
-  `POST` validates the body and stores nothing, `GET` returns an empty list.
+- The server has two routes: `GET /healthz` and `/api/sync`. Sync now stores bookmarks in the database.
+  `POST` inserts or updates bookmarks and increments device version, `GET` returns all stored bookmarks.
 - The server has no authentication. It reads only `PORT`, `DATABASE_PATH` and
   `DATABASE_URL` from the environment. `SECRET_KEY` and `AUTH_TOKEN` are not
   read, and no `.env` file is loaded.

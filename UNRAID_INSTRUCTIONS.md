@@ -8,8 +8,6 @@ container is then created once in the Unraid GUI.
 
 - **No authentication.** The server does not read `SECRET_KEY` or `AUTH_TOKEN`;
   anyone who can reach the port can call the API. Keep it on your LAN.
-- **Sync is a stub.** `POST /api/sync` accepts a request and stores nothing;
-  `GET /api/sync` returns an empty list.
 - **The extension only talks to `http://localhost:3000`** (hardcoded in
   `extension/src/sync.js`). It cannot be pointed at an Unraid server yet.
 

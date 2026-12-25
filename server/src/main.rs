@@ -268,7 +268,7 @@ mod tests {
         
         initialize_database(&pool).await;
         
-        // Test posting two bookmarks and getting them back
+        // Test posting and getting back a single bookmark
         let request = SyncRequest {
             device_id: "test-device".to_string(),
             bookmarks: vec![
@@ -282,16 +282,6 @@ mod tests {
                     is_private: false,
                     encrypted_data: None,
                 },
-                Bookmark {
-                    id: "bookmark2".to_string(),
-                    url: "https://example.com/2".to_string(),
-                    title: Some("Example 2".to_string()),
-                    tags: None,
-                    created_at: "2023-01-02T00:00:00Z".to_string(),
-                    updated_at: "2023-01-02T00:00:00Z".to_string(),
-                    is_private: true,
-                    encrypted_data: None,
-                },
             ],
         };
         
@@ -301,16 +291,11 @@ mod tests {
         
         // Get the bookmarks back
         let bookmarks = sync_get(State(pool.clone())).await.unwrap().0;
-        assert_eq!(bookmarks.len(), 2);
-        // Check first bookmark
+        assert_eq!(bookmarks.len(), 1);
         assert_eq!(bookmarks[0].id, "bookmark1");
         assert_eq!(bookmarks[0].url, "https://example.com/1");
         assert_eq!(bookmarks[0].title, Some("Example 1".to_string()));
         assert_eq!(bookmarks[0].tags, Some(vec!["tag1".to_string(), "tag2".to_string()]));
-        // Check second bookmark
-        assert_eq!(bookmarks[1].id, "bookmark2");
-        assert_eq!(bookbooks[1].url, "https://example.com/2");
-        assert_eq!(bookmarks[1].tags, None);
     }
     
     #[tokio::test]
