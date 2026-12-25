@@ -4,6 +4,7 @@ use axum::{
     response::Json,
     routing::{get, post},
     Router,
+    Json as AxumJson,
 };
 use serde::{Deserialize, Serialize};
 use sqlx::sqlite::SqliteConnectOptions;
@@ -11,6 +12,7 @@ use sqlx::SqlitePool;
 use std::net::SocketAddr;
 use std::str::FromStr;
 use tracing_subscriber;
+use tower_http::cors::CorsLayer;
 
 #[derive(Serialize, Deserialize)]
 struct Bookmark {
@@ -36,9 +38,20 @@ struct SyncResponse {
     version: u64,
 }
 
+#[derive(Serialize, Deserialize)]
+struct HealthResponse {
+    status: String,
+    timestamp: String,
+}
+
 fn db_error(error: sqlx::Error) -> (StatusCode, String) {
     tracing::error!("Database error: {}", error);
     (StatusCode::INTERNAL_SERVER_ERROR, "Database error".to_string())
+}
+
+fn api_error(error: &str) -> (StatusCode, String) {
+    tracing::error!("API error: {}", error);
+    (StatusCode::INTERNAL_SERVER_ERROR, error.to_string())
 }
 
 #[tokio::main]
@@ -78,7 +91,8 @@ async fn main() {
     let app = Router::new()
         .route("/healthz", get(health_check))
         .route("/api/sync", post(sync_post).get(sync_get))
-        .with_state(pool);
+        .with_state(pool)
+        .layer(CorsLayer::permissive());
 
     // Bind to address
     let port = std::env::var("PORT").unwrap_or_else(|_| "3000".to_string());
@@ -95,8 +109,12 @@ async fn main() {
         .unwrap();
 }
 
-async fn health_check() -> &'static str {
-    "OK"
+async fn health_check() -> AxumJson<HealthResponse> {
+    let timestamp = chrono::Utc::now().to_rfc3339();
+    AxumJson(HealthResponse {
+        status: "OK".to_string(),
+        timestamp,
+    })
 }
 
 async fn sync_post(
