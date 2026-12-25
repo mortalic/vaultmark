@@ -120,9 +120,31 @@ async fn health_check() -> AxumJson<HealthResponse> {
 async fn sync_post(
     State(pool): State<SqlitePool>,
     Json(request): Json<SyncRequest>,
-) -> Result<Json<SyncResponse>, (StatusCode, String)> {
+) -> Result<AxumJson<SyncResponse>, (StatusCode, String)> {
     // Process the sync request
     tracing::info!("Processing sync request for {} bookmarks", request.bookmarks.len());
+    
+    // Validate input - ensure device_id is not empty
+    if request.device_id.trim().is_empty() {
+        return Err((StatusCode::BAD_REQUEST, "Device ID cannot be empty".to_string()));
+    }
+    
+    // Validate bookmarks - ensure they have required fields
+    for bookmark in &request.bookmarks {
+        if bookmark.id.trim().is_empty() {
+            return Err((StatusCode::BAD_REQUEST, "Bookmark ID cannot be empty".to_string()));
+        }
+        if bookmark.url.trim().is_empty() {
+            return Err((StatusCode::BAD_REQUEST, "Bookmark URL cannot be empty".to_string()));
+        }
+        // Validate date formats
+        if bookmark.created_at.is_empty() {
+            return Err((StatusCode::BAD_REQUEST, "Bookmark created_at cannot be empty".to_string()));
+        }
+        if bookmark.updated_at.is_empty() {
+            return Err((StatusCode::BAD_REQUEST, "Bookmark updated_at cannot be empty".to_string()));
+        }
+    }
     
     let mut tx = pool.begin().await.map_err(db_error)?;
     
@@ -182,7 +204,7 @@ async fn sync_post(
     
     tx.commit().await.map_err(db_error)?;
     
-    Ok(Json(SyncResponse {
+    Ok(AxumJson(SyncResponse {
         status: "synced".to_string(),
         version: version as u64,
     }))
@@ -190,7 +212,7 @@ async fn sync_post(
 
 async fn sync_get(
     State(pool): State<SqlitePool>,
-) -> Result<Json<Vec<Bookmark>>, (StatusCode, String)> {
+) -> Result<AxumJson<Vec<Bookmark>>, (StatusCode, String)> {
     use sqlx::Row;
     
     // Return all stored bookmarks
@@ -234,7 +256,7 @@ async fn sync_get(
         });
     }
     
-    Ok(Json(bookmarks))
+    Ok(AxumJson(bookmarks))
 }
 
 async fn initialize_database(pool: &SqlitePool) {
@@ -252,7 +274,7 @@ async fn initialize_database(pool: &SqlitePool) {
         
         CREATE TABLE IF NOT EXISTS sync_metadata (
             device_id TEXT PRIMARY KEY,
-            version INTEGER NOT NULL,
+            version INTEGER NOT NULL DEFAULT 1,
             updated_at TEXT NOT NULL
         );
         
@@ -262,6 +284,11 @@ async fn initialize_database(pool: &SqlitePool) {
             key_data TEXT NOT NULL,
             created_at TEXT NOT NULL
         );
+        
+        -- Create indexes for better performance
+        CREATE INDEX IF NOT EXISTS idx_bookmarks_created_at ON bookmarks(created_at);
+        CREATE INDEX IF NOT EXISTS idx_bookmarks_url ON bookmarks(url);
+        CREATE INDEX IF NOT EXISTS idx_sync_metadata_device_id ON sync_metadata(device_id);
     "#;
     
     sqlx::query(query)
