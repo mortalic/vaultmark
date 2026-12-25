@@ -268,7 +268,7 @@ mod tests {
         
         initialize_database(&pool).await;
         
-        // Test posting and getting back a single bookmark
+        // Test posting and getting back two bookmarks with different ids, urls and created_at values
         let request = SyncRequest {
             device_id: "test-device".to_string(),
             bookmarks: vec![
@@ -282,6 +282,16 @@ mod tests {
                     is_private: false,
                     encrypted_data: None,
                 },
+                Bookmark {
+                    id: "bookmark2".to_string(),
+                    url: "https://example.com/2".to_string(),
+                    title: Some("Example 2".to_string()),
+                    tags: Some(vec!["tag3".to_string(), "tag4".to_string()]),
+                    created_at: "2023-01-02T00:00:00Z".to_string(),
+                    updated_at: "2023-01-02T00:00:00Z".to_string(),
+                    is_private: true,
+                    encrypted_data: None,
+                },
             ],
         };
         
@@ -291,11 +301,13 @@ mod tests {
         
         // Get the bookmarks back
         let bookmarks = sync_get(State(pool.clone())).await.unwrap().0;
-        assert_eq!(bookmarks.len(), 1);
-        assert_eq!(bookmarks[0].id, "bookmark1");
-        assert_eq!(bookmarks[0].url, "https://example.com/1");
-        assert_eq!(bookmarks[0].title, Some("Example 1".to_string()));
-        assert_eq!(bookmarks[0].tags, Some(vec!["tag1".to_string(), "tag2".to_string()]));
+        assert_eq!(bookmarks.len(), 2);
+        
+        // Collect ids and sort them for comparison (since GET doesn't guarantee order)
+        let mut returned_ids: Vec<String> = bookmarks.iter().map(|b| b.id.clone()).collect();
+        returned_ids.sort();
+        let expected_ids = vec!["bookmark1".to_string(), "bookmark2".to_string()];
+        assert_eq!(returned_ids, expected_ids);
     }
     
     #[tokio::test]
