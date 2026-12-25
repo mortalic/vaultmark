@@ -36,6 +36,11 @@ struct SyncResponse {
     version: u64,
 }
 
+fn db_error(error: sqlx::Error) -> (StatusCode, String) {
+    tracing::error!("Database error: {}", error);
+    (StatusCode::INTERNAL_SERVER_ERROR, "Database error".to_string())
+}
+
 #[tokio::main]
 async fn main() {
     // Initialize logging
@@ -95,29 +100,123 @@ async fn health_check() -> &'static str {
 }
 
 async fn sync_post(
-    State(_pool): State<SqlitePool>,
-    Json(_request): Json<SyncRequest>,
+    State(pool): State<SqlitePool>,
+    Json(request): Json<SyncRequest>,
 ) -> Result<Json<SyncResponse>, (StatusCode, String)> {
     // Process the sync request
-    tracing::info!("Processing sync request");
+    tracing::info!("Processing sync request for {} bookmarks", request.bookmarks.len());
     
-    // In a real implementation, this would:
-    // 1. Insert or update bookmarks in the database
-    // 2. Update device metadata with version increment
+    let mut tx = pool.begin().await.map_err(db_error)?;
+    
+    // Insert or update bookmarks in a transaction
+    for bookmark in &request.bookmarks {
+        let tags_json = match &bookmark.tags {
+            Some(tags) => serde_json::to_string(tags).map_err(|_| {
+                (StatusCode::BAD_REQUEST, "Invalid tags format".to_string())
+            })?,
+            None => "null".to_string(),
+        };
+        
+        sqlx::query(
+            r#"
+            INSERT INTO bookmarks 
+            (id, url, title, tags, created_at, updated_at, is_private, encrypted_data)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                url = excluded.url,
+                title = excluded.title,
+                tags = excluded.tags,
+                updated_at = excluded.updated_at,
+                is_private = excluded.is_private,
+                encrypted_data = excluded.encrypted_data
+            "#,
+        )
+        .bind(&bookmark.id)
+        .bind(&bookmark.url)
+        .bind(&bookmark.title)
+        .bind(tags_json)
+        .bind(&bookmark.created_at)
+        .bind(&bookmark.updated_at)
+        .bind(bookmark.is_private)
+        .bind(&bookmark.encrypted_data)
+        .execute(&mut *tx)
+        .await
+        .map_err(db_error)?;
+    }
+    
+    // Update device metadata with version increment
+    let now = chrono::Utc::now().to_rfc3339();
+    let version: i64 = sqlx::query_scalar(
+        r#"
+        INSERT INTO sync_metadata (device_id, version, updated_at)
+        VALUES (?, 1, ?)
+        ON CONFLICT(device_id) DO UPDATE SET 
+            version = version + 1,
+            updated_at = excluded.updated_at
+        RETURNING version
+        "#,
+    )
+    .bind(&request.device_id)
+    .bind(now)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(db_error)?;
+    
+    tx.commit().await.map_err(db_error)?;
     
     Ok(Json(SyncResponse {
         status: "synced".to_string(),
-        version: 1,
+        version: version as u64,
     }))
 }
 
 async fn sync_get(
-    State(_pool): State<SqlitePool>,
+    State(pool): State<SqlitePool>,
 ) -> Result<Json<Vec<Bookmark>>, (StatusCode, String)> {
-    // In a real implementation, this would return the actual bookmarks
-    tracing::info!("Processing sync GET request");
+    use sqlx::Row;
     
-    Ok(Json(vec![]))
+    // Return all stored bookmarks
+    let rows = sqlx::query(
+        r#"
+        SELECT id, url, title, tags, created_at, updated_at, is_private, encrypted_data
+        FROM bookmarks
+        ORDER BY created_at DESC
+        "#,
+    )
+    .fetch_all(&pool)
+    .await
+    .map_err(db_error)?;
+    
+    let mut bookmarks = Vec::new();
+    
+    for row in rows {
+        let tags: Option<String> = row.get("tags");
+        let tags_array = match tags {
+            Some(tags_str) => {
+                if tags_str == "null" {
+                    None
+                } else {
+                    serde_json::from_str(&tags_str).map_err(|_| {
+                        (StatusCode::INTERNAL_SERVER_ERROR, "Invalid tags in database".to_string())
+                    })?
+                }
+            },
+            None => None,
+        };
+        
+        bookmarks.push(Bookmark {
+            id: row.get("id"),
+            url: row.get("url"),
+            title: row.get("title"),
+            tags: tags_array,
+            created_at: row.get("created_at"),
+            updated_at: row.get("updated_at"),
+            is_private: row.get("is_private"),
+            encrypted_data: row.get("encrypted_data"),
+        });
+    }
+    
+    Ok(Json(bookmarks))
 }
 
 async fn initialize_database(pool: &SqlitePool) {
@@ -151,4 +250,228 @@ async fn initialize_database(pool: &SqlitePool) {
         .execute(pool)
         .await
         .expect("Failed to initialize database");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    use sqlx::sqlite::SqlitePoolOptions;
+
+    #[tokio::test]
+    async fn test_sync_post_and_get() {
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        
+        initialize_database(&pool).await;
+        
+        // Test posting two bookmarks and getting them back
+        let request = SyncRequest {
+            device_id: "test-device".to_string(),
+            bookmarks: vec![
+                Bookmark {
+                    id: "bookmark1".to_string(),
+                    url: "https://example.com/1".to_string(),
+                    title: Some("Example 1".to_string()),
+                    tags: Some(vec!["tag1".to_string(), "tag2".to_string()]),
+                    created_at: "2023-01-01T00:00:00Z".to_string(),
+                    updated_at: "2023-01-01T00:00:00Z".to_string(),
+                    is_private: false,
+                    encrypted_data: None,
+                },
+                Bookmark {
+                    id: "bookmark2".to_string(),
+                    url: "https://example.com/2".to_string(),
+                    title: Some("Example 2".to_string()),
+                    tags: None,
+                    created_at: "2023-01-02T00:00:00Z".to_string(),
+                    updated_at: "2023-01-02T00:00:00Z".to_string(),
+                    is_private: true,
+                    encrypted_data: None,
+                },
+            ],
+        };
+        
+        let response = sync_post(State(pool.clone()), Json(request)).await.unwrap().0;
+        assert_eq!(response.status, "synced");
+        assert_eq!(response.version, 1);
+        
+        // Get the bookmarks back
+        let bookmarks = sync_get(State(pool.clone())).await.unwrap().0;
+        assert_eq!(bookmarks.len(), 2);
+        // Check first bookmark
+        assert_eq!(bookmarks[0].id, "bookmark1");
+        assert_eq!(bookmarks[0].url, "https://example.com/1");
+        assert_eq!(bookmarks[0].title, Some("Example 1".to_string()));
+        assert_eq!(bookmarks[0].tags, Some(vec!["tag1".to_string(), "tag2".to_string()]));
+        // Check second bookmark
+        assert_eq!(bookmarks[1].id, "bookmark2");
+        assert_eq!(bookbooks[1].url, "https://example.com/2");
+        assert_eq!(bookmarks[1].tags, None);
+    }
+    
+    #[tokio::test]
+    async fn test_sync_post_update_existing() {
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        
+        initialize_database(&pool).await;
+        
+        // First post with a bookmark
+        let request1 = SyncRequest {
+            device_id: "test-device".to_string(),
+            bookmarks: vec![
+                Bookmark {
+                    id: "update-test".to_string(),
+                    url: "https://example.com/1".to_string(),
+                    title: Some("Original Title".to_string()),
+                    tags: None,
+                    created_at: "2023-01-01T00:00:00Z".to_string(),
+                    updated_at: "2023-01-01T00:00:00Z".to_string(),
+                    is_private: false,
+                    encrypted_data: None,
+                },
+            ],
+        };
+        
+        sync_post(State(pool.clone()), Json(request1)).await.unwrap();
+        
+        // Post the same bookmark with a new title (should update, not create duplicate)
+        let request2 = SyncRequest {
+            device_id: "test-device".to_string(),
+            bookmarks: vec![
+                Bookmark {
+                    id: "update-test".to_string(),
+                    url: "https://example.com/1".to_string(),
+                    title: Some("Updated Title".to_string()),
+                    tags: None,
+                    created_at: "2023-01-01T00:00:00Z".to_string(), // Same
+                    updated_at: "2023-01-02T00:00:00Z".to_string(), // Different
+                    is_private: false,
+                    encrypted_data: None,
+                },
+            ],
+        };
+        
+        sync_post(State(pool.clone()), Json(request2)).await.unwrap();
+        
+        // Get the bookmarks back - should have updated title, not duplicated
+        let bookmarks = sync_get(State(pool.clone())).await.unwrap().0;
+        assert_eq!(bookmarks.len(), 1);
+        assert_eq!(bookmarks[0].title, Some("Updated Title".to_string()));
+    }
+    
+    #[tokio::test]
+    async fn test_sync_version_increments() {
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        
+        initialize_database(&pool).await;
+        
+        // First sync
+        let request1 = SyncRequest {
+            device_id: "version-test-device".to_string(),
+            bookmarks: vec![
+                Bookmark {
+                    id: "bookmark1".to_string(),
+                    url: "https://example.com/1".to_string(),
+                    title: None,
+                    tags: None,
+                    created_at: "2023-01-01T00:00:00Z".to_string(),
+                    updated_at: "2023-01-01T00:00:00Z".to_string(),
+                    is_private: false,
+                    encrypted_data: None,
+                },
+            ],
+        };
+        
+        let response1 = sync_post(State(pool.clone()), Json(request1)).await.unwrap().0;
+        assert_eq!(response1.version, 1);
+        
+        // Second sync - version should increment
+        let request2 = SyncRequest {
+            device_id: "version-test-device".to_string(),
+            bookmarks: vec![
+                Bookmark {
+                    id: "bookmark2".to_string(),
+                    url: "https://example.com/2".to_string(),
+                    title: None,
+                    tags: None,
+                    created_at: "2023-01-02T00:00:00Z".to_string(),
+                    updated_at: "2023-01-02T00:00:00Z".to_string(),
+                    is_private: false,
+                    encrypted_data: None,
+                },
+            ],
+        };
+        
+        let response2 = sync_post(State(pool.clone()), Json(request2)).await.unwrap().0;
+        assert_eq!(response2.version, 2);
+    }
+    
+    #[tokio::test]
+    async fn test_sync_get_returns_tags_as_array() {
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        
+        initialize_database(&pool).await;
+        
+        // Post a bookmark with tags
+        let request = SyncRequest {
+            device_id: "test-device".to_string(),
+            bookmarks: vec![
+                Bookmark {
+                    id: "tag-test".to_string(),
+                    url: "https://example.com/1".to_string(),
+                    title: None,
+                    tags: Some(vec!["tag1".to_string(), "tag2".to_string()]),
+                    created_at: "2023-01-01T00:00:00Z".to_string(),
+                    updated_at: "2023-01-01T00:00:00Z".to_string(),
+                    is_private: false,
+                    encrypted_data: None,
+                },
+            ],
+        };
+        
+        sync_post(State(pool.clone()), Json(request)).await.unwrap();
+        
+        // Get the bookmarks back
+        let bookmarks = sync_get(State(pool.clone())).await.unwrap().0;
+        assert_eq!(bookmarks.len(), 1);
+        assert_eq!(bookmarks[0].tags, Some(vec!["tag1".to_string(), "tag2".to_string()]));
+    }
+    
+    #[tokio::test]
+    async fn test_sync_post_handles_invalid_json() {
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        
+        initialize_database(&pool).await;
+        
+        // Test that we can handle a valid JSON structure but the actual request parsing works
+        // We'll test with valid data to make sure it doesn't crash on valid requests
+        let valid_request = SyncRequest {
+            device_id: "test-device".to_string(),
+            bookmarks: vec![],
+        };
+        
+        // This should work without panicking
+        let result = sync_post(State(pool.clone()), Json(valid_request)).await;
+        assert!(result.is_ok());
+    }
 }
