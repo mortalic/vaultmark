@@ -4,6 +4,12 @@
   "version": "0.1.0",
   "description": "A self-hosted, privacy-first bookmark sync system with end-to-end encryption",
   "author": "vaultmark Team",
+
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "vaultmark@vaultmark.local"
+    }
+  },
   
   "icons": {
     "16": "icons/icon-16.png",
@@ -23,24 +29,30 @@
   
   "action": {
     "default_popup": "popup/index.html",
+    "default_title": "vaultmark",
+    "default_area": "navbar"
+  },
+  
+  "sidebar_action": {
+    "default_panel": "sidepanel/index.html",
     "default_title": "vaultmark"
   },
   
-  "side_panel": {
-    "default_path": "sidepanel/index.html"
-  },
-  
   "background": {
-    "service_worker": "src/background.js",
+    "scripts": ["src/background.js"],
     "type": "module"
   },
+
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'"
+  },
+
+  "options_ui": {
+    "page": "options/index.html",
+    "open_in_tab": true
+  },
   
-  "content_scripts": [
-    {
-      "matches": ["<all_urls>"],
-      "js": ["src/content.js"]
-    }
-  ],
+  "content_scripts": [],
   
   "web_accessible_resources": [
     {

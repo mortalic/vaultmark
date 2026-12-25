@@ -89,8 +89,8 @@ export async function decryptBookmark(encryptedData) {
     const key = await generateKeyFromPassword('vaultmark-secret-key', 'bookmark-salt');
     
     // Convert base64 back to bytes
-    const encryptedArray = new Uint8Array(atob(encryptedData.encryptedData).split('').map(c => c.charCodeAt(0))));
-    const ivArray = new Uint8Array(atob(encryptedData.iv).split('').map(c => c.charCodeAt(0))));
+    const encryptedArray = new Uint8Array(atob(encryptedData.encryptedData).split('').map(c => c.charCodeAt(0)));
+    const ivArray = new Uint8Array(atob(encryptedData.iv).split('').map(c => c.charCodeAt(0)));
     
     // Decrypt the data
     const decrypted = await crypto.subtle.decrypt(
@@ -153,7 +153,7 @@ export async function retrieveEncryptionKey() {
     const result = await browser.storage.local.get(['encryption_key']);
     if (!result.encryption_key) return null;
     
-    const keyData = new Uint8Array(atob(result.encryption_key).split('').map(c => c.charCodeAt(0))));
+    const keyData = new Uint8Array(atob(result.encryption_key).split('').map(c => c.charCodeAt(0)));
     const key = await crypto.subtle.importKey(
       'raw',
       keyData,

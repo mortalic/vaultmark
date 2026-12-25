@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>vaultmark Settings</title>
+    <style>
+        body {
+            max-width: 520px;
+            margin: 40px auto;
+            padding: 0 20px;
+            font-family: Arial, sans-serif;
+            background-color: #f8f9fa;
+            color: #333;
+        }
+
+        h1 {
+            font-size: 20px;
+            color: #4a90e2;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 6px;
+            font-size: 14px;
+            font-weight: bold;
+        }
+
+        input[type="url"] {
+            width: 100%;
+            box-sizing: border-box;
+            padding: 8px;
+            font-size: 14px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+        }
+
+        .hint {
+            margin: 6px 0 16px;
+            font-size: 12px;
+            color: #666;
+        }
+
+        button {
+            padding: 8px 16px;
+            font-size: 14px;
+            color: white;
+            background-color: #4a90e2;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+
+        .status {
+            margin-top: 14px;
+            min-height: 18px;
+            font-size: 13px;
+            color: #2e7d32;
+        }
+
+        .status.error {
+            color: #c62828;
+        }
+    </style>
+</head>
+<body>
+    <h1>vaultmark Settings</h1>
+
+    <form id="settingsForm" novalidate>
+        <label for="serverUrl">Server URL</label>
+        <input type="url" id="serverUrl" placeholder="http://192.168.1.100:3000" autocomplete="off" spellcheck="false">
+        <div class="hint">
+            The address of your vaultmark server, without a path.
+            Leave empty to use http://localhost:3000.
+        </div>
+
+        <button type="submit" id="saveBtn">Save</button>
+    </form>
+
+    <div class="status" id="status" role="status"></div>
+
+    <script src="../src/options.js"></script>
+</body>
+</html>

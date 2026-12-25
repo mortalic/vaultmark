@@ -27,7 +27,8 @@ browser.bookmarks.onRemoved.addListener(handleBookmarkRemoved);
 browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
   switch (message.action) {
     case 'syncBookmarks':
-      syncBookmarks().then(sendResponse);
+      // Answer null on failure so the popup can show "Sync failed" instead of waiting forever
+      syncBookmarks().then(sendResponse, () => sendResponse(null));
       return true; // Keep message open for async response
     
     case 'encryptBookmark':

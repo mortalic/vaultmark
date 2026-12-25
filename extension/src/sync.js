@@ -1,28 +1,54 @@
 // Sync utilities for vaultmark Firefox extension
 
+const DEFAULT_SERVER_URL = 'http://localhost:3000';
+
+// Get the server URL from the extension settings (set on the options page)
+export async function getServerUrl() {
+  try {
+    const result = await browser.storage.local.get(['server_url']);
+    return result.server_url || DEFAULT_SERVER_URL;
+  } catch (error) {
+    console.error('Error getting server URL:', error);
+    return DEFAULT_SERVER_URL;
+  }
+}
+
+// Convert a browser bookmark into the shape the server's /api/sync expects.
+// The server answers HTTP 422 if any of these fields is missing.
+function toServerBookmark(bookmark) {
+  const createdAt = new Date(bookmark.dateAdded || Date.now()).toISOString();
+
+  return {
+    id: bookmark.id,
+    url: bookmark.url,
+    title: bookmark.title || null,
+    tags: null,
+    created_at: createdAt,
+    updated_at: createdAt,
+    is_private: false,
+    encrypted_data: null
+  };
+}
+
 // Sync bookmarks with server
 export async function syncBookmarks() {
   try {
     console.log('Starting bookmark sync...');
     
-    // Get all bookmarks from browser storage
+    // Get all bookmarks from the browser; folders and separators have no url
     const bookmarks = await browser.bookmarks.search({});
-    
-    // Filter for private bookmarks (this would be implemented based on user settings)
-    const privateBookmarks = bookmarks.filter(bookmark => 
-      bookmark.url && !bookmark.title?.includes('Public')
-    );
+    const serverBookmarks = bookmarks
+      .filter(bookmark => bookmark.url)
+      .map(toServerBookmark);
     
     // Prepare sync data
     const syncData = {
-      bookmarks: privateBookmarks,
-      device_id: await getDeviceId(),
-      timestamp: Date.now(),
-      version: 1 // In a real implementation, this would be versioned
+      bookmarks: serverBookmarks,
+      device_id: await getDeviceId()
     };
     
-    // Send to server (in a real implementation, this would be an actual API call)
-    const response = await fetch('http://localhost:3000/api/sync', {
+    const serverUrl = await getServerUrl();
+    const response = await fetch(`${serverUrl}/api/sync`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -31,11 +57,12 @@ export async function syncBookmarks() {
     });
     
     if (!response.ok) {
-      throw new Error(`Sync failed with status ${response.status}`);
+      const responseText = await response.text().catch(() => '');
+      throw new Error(`Sync failed with status ${response.status}: ${responseText}`);
     }
     
     const result = await response.json();
-    console.log('Sync completed successfully:', result);
+    console.log(`Sync completed successfully (${serverBookmarks.length} bookmarks):`, result);
     
     // Update sync status
     await setSyncStatus('success');

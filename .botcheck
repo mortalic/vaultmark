@@ -1,0 +1,5 @@
+# Checks the bot launcher runs when a session ends: one shell command per line,
+# run from the repo root. Each must exit 0.
+cd server && cargo test
+for f in extension/src/*.js; do node --check "$f" || exit 1; done
+python3 -c "import json; json.load(open('extension/manifest.json'))"
