@@ -21,7 +21,7 @@ A privacy-first bookmark management extension for Firefox with end-to-end encryp
 
 ### Capturing Bookmarks
 
-- **Context Menu**: Right-click on any page to capture a bookmark
+- **Toolbar Button**: Click the "Save this page" button in the extension popup to save the current page
 - **Popup Interface**: Use the extension popup to view and manage bookmarks
 - **Side Panel**: Open the side panel for extended bookmark management
 

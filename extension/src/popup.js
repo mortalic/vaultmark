@@ -6,6 +6,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Initialize UI elements
     const syncBtn = document.getElementById('syncBtn');
     const refreshBtn = document.getElementById('refreshBtn');
+    const savePageBtn = document.getElementById('savePageBtn');
     const settingsBtn = document.getElementById('settingsBtn');
     const bookmarksList = document.getElementById('bookmarksList');
     const statusElement = document.getElementById('status');
@@ -13,6 +14,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Set up event listeners
     syncBtn.addEventListener('click', handleSyncClick);
     refreshBtn.addEventListener('click', loadBookmarks);
+    savePageBtn.addEventListener('click', saveCurrentPage);
     settingsBtn.addEventListener('click', openSettings);
     
     // Load bookmarks on popup open
@@ -93,6 +95,44 @@ async function handleSyncClick() {
     } catch (error) {
         console.error('Error syncing:', error);
         document.getElementById('status').textContent = 'Sync error';
+    }
+}
+
+async function saveCurrentPage() {
+    try {
+        const statusElement = document.getElementById('status');
+        statusElement.textContent = 'Saving...';
+        
+        // Get the current tab
+        const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+        
+        // Check if the tab has a valid URL
+        if (!tab || !tab.url || (!tab.url.startsWith('http://') && !tab.url.startsWith('https://'))) {
+            statusElement.textContent = 'This page cannot be saved';
+            return;
+        }
+        
+        // Check if bookmark already exists
+        const existingBookmarks = await browser.bookmarks.search({ url: tab.url });
+        
+        if (existingBookmarks.length > 0) {
+            statusElement.textContent = 'Already saved';
+            return;
+        }
+        
+        // Create the new bookmark
+        await browser.bookmarks.create({
+            title: tab.title,
+            url: tab.url
+        });
+        
+        statusElement.textContent = 'Saved';
+        
+        // Reload the bookmarks list to show the new bookmark
+        await loadBookmarks();
+    } catch (error) {
+        console.error('Error saving page:', error);
+        document.getElementById('status').textContent = 'Error saving page';
     }
 }
 
