@@ -52,12 +52,7 @@
     "open_in_tab": true
   },
   
-  "content_scripts": [
-    {
-      "matches": ["<all_urls>"],
-      "js": ["src/content.js"]
-    }
-  ],
+  "content_scripts": [],
   
   "web_accessible_resources": [
     {
