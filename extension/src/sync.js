@@ -25,7 +25,7 @@ function toServerBookmark(bookmark) {
     tags: null,
     created_at: createdAt,
     updated_at: createdAt,
-    is_private: false,
+    is_private: true, // For now, we'll treat all bookmarks as private for encryption
     encrypted_data: null
   };
 }
@@ -72,6 +72,28 @@ export async function syncBookmarks() {
     console.error('Sync error:', error);
     await setSyncStatus('error');
     throw new Error('Failed to sync bookmarks');
+  }
+}
+
+// Encrypt and prepare a bookmark for sync
+export async function encryptAndPrepareBookmark(bookmark) {
+  try {
+    // For now we'll always encrypt private bookmarks
+    const encryptedData = await browser.runtime.sendMessage({
+      action: 'encryptBookmark',
+      bookmark: bookmark
+    });
+    
+    // Update the bookmark with encrypted data
+    const serverBookmark = toServerBookmark(bookmark);
+    serverBookmark.encrypted_data = JSON.stringify(encryptedData);
+    serverBookmark.is_private = true;
+    
+    return serverBookmark;
+  } catch (error) {
+    console.error('Error encrypting bookmark:', error);
+    // Return the unencrypted version as fallback
+    return toServerBookmark(bookmark);
   }
 }
 

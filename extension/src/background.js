@@ -1,5 +1,5 @@
 // Background service worker for vaultmark Firefox extension
-import { encryptBookmark, decryptBookmark, generateDeviceKey, storeEncryptionKey } from './encryption.js';
+import { encryptBookmark, decryptBookmark, generateKeyFromPassword, generateSalt } from './encryption.js';
 import { syncBookmarks, getDeviceId, setSyncStatus } from './sync.js';
 
 console.log('vaultmark background script loaded');
@@ -8,13 +8,18 @@ console.log('vaultmark background script loaded');
 browser.runtime.onInstalled.addListener(async () => {
   console.log('vaultmark extension installed');
   
-  // Generate and store encryption key for this device
+  // Set default password if none exists
   try {
-    const key = await generateDeviceKey();
-    await storeEncryptionKey(key);
-    console.log('Device encryption key generated and stored');
+    const result = await browser.storage.local.get(['encryption_password']);
+    if (!result.encryption_password) {
+      // Generate a default password (in production, this would be set by user)
+      await browser.storage.local.set({
+        'encryption_password': 'vaultmark-default-password'
+      });
+    }
+    console.log('Extension initialized with encryption settings');
   } catch (error) {
-    console.error('Error generating device key:', error);
+    console.error('Error initializing extension:', error);
   }
 });
 
@@ -41,6 +46,12 @@ browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
       
     case 'getDeviceId':
       getDeviceId().then(sendResponse);
+      return true;
+      
+    case 'setEncryptionPassword':
+      browser.storage.local.set({ 'encryption_password': message.password }).then(() => {
+        sendResponse({ success: true });
+      });
       return true;
       
     default:
@@ -80,7 +91,7 @@ function handleBookmarkRemoved(id, removeInfo) {
 // Encrypt and sync a single bookmark
 async function encryptAndSyncBookmark(bookmarkInfo) {
   try {
-    // For demonstration purposes, we'll always encrypt bookmarks
+    // For now we'll always encrypt all bookmarks as private
     const encryptedData = await encryptBookmark(bookmarkInfo);
     
     // Store encrypted data locally
@@ -90,7 +101,7 @@ async function encryptAndSyncBookmark(bookmarkInfo) {
     
     console.log('Bookmark encrypted and stored:', bookmarkInfo.id);
     
-    // Sync to server
+    // Sync to server (this will include the encrypted data)
     await syncBookmarks();
   } catch (error) {
     console.error('Error encrypting and syncing bookmark:', error);

@@ -108,9 +108,9 @@ async fn main() {
         .unwrap();
 }
 
-async fn health_check() -> AxumJson<HealthResponse> {
+async fn health_check() -> Json<HealthResponse> {
     let timestamp = chrono::Utc::now().to_rfc3339();
-    AxumJson(HealthResponse {
+    Json(HealthResponse {
         status: "OK".to_string(),
         timestamp,
     })
@@ -119,7 +119,7 @@ async fn health_check() -> AxumJson<HealthResponse> {
 async fn sync_post(
     State(pool): State<SqlitePool>,
     Json(request): Json<SyncRequest>,
-) -> Result<AxumJson<SyncResponse>, (StatusCode, String)> {
+) -> Result<Json<SyncResponse>, (StatusCode, String)> {
     // Process the sync request
     tracing::info!("Processing sync request for {} bookmarks", request.bookmarks.len());
     
@@ -203,7 +203,7 @@ async fn sync_post(
     
     tx.commit().await.map_err(db_error)?;
     
-    Ok(AxumJson(SyncResponse {
+    Ok(Json(SyncResponse {
         status: "synced".to_string(),
         version: version as u64,
     }))
@@ -211,7 +211,7 @@ async fn sync_post(
 
 async fn sync_get(
     State(pool): State<SqlitePool>,
-) -> Result<AxumJson<Vec<Bookmark>>, (StatusCode, String)> {
+) -> Result<Json<Vec<Bookmark>>, (StatusCode, String)> {
     use sqlx::Row;
     
     // Return all stored bookmarks
@@ -255,7 +255,7 @@ async fn sync_get(
         });
     }
     
-    Ok(AxumJson(bookmarks))
+    Ok(Json(bookmarks))
 }
 
 async fn initialize_database(pool: &SqlitePool) {
@@ -339,16 +339,16 @@ mod tests {
             ],
         };
         
-        let response = sync_post(State(pool.clone()), Json(request)).await.unwrap().0;
-        assert_eq!(response.status, "synced");
-        assert_eq!(response.version, 1);
+        let response = sync_post(State(pool.clone()), Json(request)).await.unwrap();
+        assert_eq!(response.0.status, "synced");
+        assert_eq!(response.0.version, 1);
         
         // Get the bookmarks back
-        let bookmarks = sync_get(State(pool.clone())).await.unwrap().0;
-        assert_eq!(bookmarks.len(), 2);
+        let bookmarks = sync_get(State(pool.clone())).await.unwrap();
+        assert_eq!(bookmarks.0.len(), 2);
         
         // Collect ids and sort them for comparison (since GET doesn't guarantee order)
-        let mut returned_ids: Vec<String> = bookmarks.iter().map(|b| b.id.clone()).collect();
+        let mut returned_ids: Vec<String> = bookmarks.0.iter().map(|b| b.id.clone()).collect();
         returned_ids.sort();
         let expected_ids = vec!["bookmark1".to_string(), "bookmark2".to_string()];
         assert_eq!(returned_ids, expected_ids);
@@ -403,9 +403,9 @@ mod tests {
         sync_post(State(pool.clone()), Json(request2)).await.unwrap();
         
         // Get the bookmarks back - should have updated title, not duplicated
-        let bookmarks = sync_get(State(pool.clone())).await.unwrap().0;
-        assert_eq!(bookmarks.len(), 1);
-        assert_eq!(bookmarks[0].title, Some("Updated Title".to_string()));
+        let bookmarks = sync_get(State(pool.clone())).await.unwrap();
+        assert_eq!(bookmarks.0.len(), 1);
+        assert_eq!(bookmarks.0[0].title, Some("Updated Title".to_string()));
     }
     
     #[tokio::test]
@@ -435,8 +435,8 @@ mod tests {
             ],
         };
         
-        let response1 = sync_post(State(pool.clone()), Json(request1)).await.unwrap().0;
-        assert_eq!(response1.version, 1);
+        let response1 = sync_post(State(pool.clone()), Json(request1)).await.unwrap();
+        assert_eq!(response1.0.version, 1);
         
         // Second sync - version should increment
         let request2 = SyncRequest {
@@ -455,8 +455,8 @@ mod tests {
             ],
         };
         
-        let response2 = sync_post(State(pool.clone()), Json(request2)).await.unwrap().0;
-        assert_eq!(response2.version, 2);
+        let response2 = sync_post(State(pool.clone()), Json(request2)).await.unwrap();
+        assert_eq!(response2.0.version, 2);
     }
     
     #[tokio::test]
@@ -489,9 +489,9 @@ mod tests {
         sync_post(State(pool.clone()), Json(request)).await.unwrap();
         
         // Get the bookmarks back
-        let bookmarks = sync_get(State(pool.clone())).await.unwrap().0;
-        assert_eq!(bookmarks.len(), 1);
-        assert_eq!(bookmarks[0].tags, Some(vec!["tag1".to_string(), "tag2".to_string()]));
+        let bookmarks = sync_get(State(pool.clone())).await.unwrap();
+        assert_eq!(bookmarks.0.len(), 1);
+        assert_eq!(bookmarks.0[0].tags, Some(vec!["tag1".to_string(), "tag2".to_string()]));
     }
     
     #[tokio::test]
