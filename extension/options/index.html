@@ -26,7 +26,7 @@
             font-weight: bold;
         }
 
-        input[type="url"] {
+        input[type="url"], input[type="password"] {
             width: 100%;
             box-sizing: border-box;
             padding: 8px;
@@ -72,6 +72,12 @@
         <div class="hint">
             The address of your vaultmark server, without a path.
             Leave empty to use http://localhost:3000.
+        </div>
+
+        <label for="encryptionPassword">Encryption Password</label>
+        <input type="password" id="encryptionPassword" placeholder="Enter password for encryption">
+        <div class="hint">
+            Password used to encrypt private bookmarks. Must be the same across all devices.
         </div>
 
         <button type="submit" id="saveBtn">Save</button>

@@ -14,11 +14,14 @@ export async function generateKeyFromPassword(password, salt) {
     ['deriveBits', 'deriveKey']
   );
   
+  // Convert salt from base64 to bytes
+  const saltBytes = new Uint8Array(atob(salt).split('').map(c => c.charCodeAt(0)));
+  
   // Derive a key using PBKDF2
   const key = await crypto.subtle.deriveKey(
     {
       name: 'PBKDF2',
-      salt: encoder.encode(salt),
+      salt: saltBytes,
       iterations: 100000,
       hash: 'SHA-256'
     },

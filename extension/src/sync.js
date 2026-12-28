@@ -75,6 +75,28 @@ export async function syncBookmarks() {
   }
 }
 
+// Encrypt and prepare a bookmark for sync
+export async function encryptAndPrepareBookmark(bookmark) {
+  try {
+    // For now we'll always encrypt private bookmarks
+    const encryptedData = await browser.runtime.sendMessage({
+      action: 'encryptBookmark',
+      bookmark: bookmark
+    });
+    
+    // Update the bookmark with encrypted data
+    const serverBookmark = toServerBookmark(bookmark);
+    serverBookmark.encrypted_data = JSON.stringify(encryptedData);
+    serverBookmark.is_private = true;
+    
+    return serverBookmark;
+  } catch (error) {
+    console.error('Error encrypting bookmark:', error);
+    // Return the unencrypted version as fallback
+    return toServerBookmark(bookmark);
+  }
+}
+
 // Get or create device ID
 export async function getDeviceId() {
   try {
