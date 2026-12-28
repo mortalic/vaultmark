@@ -25,7 +25,7 @@ function toServerBookmark(bookmark) {
     tags: null,
     created_at: createdAt,
     updated_at: createdAt,
-    is_private: false,
+    is_private: true, // For now, we'll treat all bookmarks as private for encryption
     encrypted_data: null
   };
 }

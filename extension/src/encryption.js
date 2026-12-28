@@ -38,13 +38,25 @@ export function generateSalt() {
   return salt;
 }
 
+// Generate a random salt
+export function generateSalt() {
+  const salt = new Uint8Array(16);
+  crypto.getRandomValues(salt);
+  return salt;
+}
+
 // Encrypt bookmark data
 export async function encryptBookmark(bookmark) {
   try {
-    // Create encryption key (in a real implementation, this would be derived from user password)
-    // In this implementation, we use a fixed password/salt for demonstration purposes
-    // In production, each device should derive the key from a user-provided password
-    const key = await generateKeyFromPassword('vaultmark-secret-key', 'bookmark-salt');
+    // Get user password from storage (this would be set in options page)
+    const result = await browser.storage.local.get(['encryption_password']);
+    const password = result.encryption_password || 'default-vaultmark-password';
+    
+    // Generate salt for this bookmark
+    const salt = generateSalt();
+    
+    // Derive key from password and salt
+    const key = await generateKeyFromPassword(password, btoa(String.fromCharCode(...salt)));
     
     // Prepare data for encryption
     const encoder = new TextEncoder();
@@ -69,10 +81,12 @@ export async function encryptBookmark(bookmark) {
     const encryptedArray = new Uint8Array(encrypted);
     const encryptedBase64 = btoa(String.fromCharCode(...encryptedArray));
     const ivBase64 = btoa(String.fromCharCode(...iv));
+    const saltBase64 = btoa(String.fromCharCode(...salt));
     
     return {
       encryptedData: encryptedBase64,
       iv: ivBase64,
+      salt: saltBase64,
       algorithm: 'AES-GCM',
       version: '1.0'
     };
@@ -85,12 +99,17 @@ export async function encryptBookmark(bookmark) {
 // Decrypt bookmark data
 export async function decryptBookmark(encryptedData) {
   try {
-    // In a real implementation, we would derive the key from user password
-    const key = await generateKeyFromPassword('vaultmark-secret-key', 'bookmark-salt');
+    // Get user password from storage (this would be set in options page)
+    const result = await browser.storage.local.get(['encryption_password']);
+    const password = result.encryption_password || 'default-vaultmark-password';
     
     // Convert base64 back to bytes
     const encryptedArray = new Uint8Array(atob(encryptedData.encryptedData).split('').map(c => c.charCodeAt(0)));
     const ivArray = new Uint8Array(atob(encryptedData.iv).split('').map(c => c.charCodeAt(0)));
+    const saltArray = new Uint8Array(atob(encryptedData.salt).split('').map(c => c.charCodeAt(0)));
+    
+    // Derive key from password and salt
+    const key = await generateKeyFromPassword(password, btoa(String.fromCharCode(...saltArray)));
     
     // Decrypt the data
     const decrypted = await crypto.subtle.decrypt(
